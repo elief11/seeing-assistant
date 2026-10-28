@@ -41,13 +41,46 @@ pip install -r requirements.txt
 # 3. Create your local settings
 copy .env.example .env
 
-# 4. Run the server
-uvicorn server.app.main:app --reload --host 0.0.0.0 --port 8000
+# 4. Create the HTTPS certificate (phones only allow the camera on HTTPS pages)
+python scripts/make_cert.py
 ```
 
-Open http://localhost:8000 for the dashboard and http://localhost:8000/docs for the API documentation.
+Download MediaMTX (the media server) from https://github.com/bluenviron/mediamtx/releases: the
+`mediamtx_..._windows_amd64.zip` file. Extract `mediamtx.exe` into `tools\mediamtx\`.
+
+## Run
+
+Two terminals, both in the project folder:
+
+```powershell
+# Terminal 1 – media server
+tools\mediamtx\mediamtx.exe mediamtx.yml
+
+# Terminal 2 – our server (HTTPS)
+uvicorn server.app.main:app --host 0.0.0.0 --port 8000 --ssl-keyfile certs/key.pem --ssl-certfile certs/cert.pem
+```
+
+When Windows asks whether to allow `python` and `mediamtx` on the network, allow **Private networks**.
+
+- Dashboard: https://localhost:8000 (accept the certificate warning once)
+- API documentation: https://localhost:8000/docs
+- Phone (same Wi-Fi as the laptop): `https://<laptop-wifi-ip>:8000/mobile/`. `make_cert.py` prints the
+  address. Accept the warning, then tap **Start camera**.
 
 Run the tests with `pytest`.
+
+## Streaming design (Step 2)
+
+```
+phone browser ──WebRTC video (UDP 8189)──► MediaMTX ──RTSP :8554──► Python (OpenCV) ──► frames
+      │                                       │
+      └─ offer/answer via /api/webrtc/publish ─┘  (our HTTPS server forwards it to MediaMTX)
+dashboard ◄──WebRTC video── MediaMTX           (offer/answer via /api/webrtc/watch)
+```
+
+- **WebRTC** gives the lowest delay (under 1 second), which matters for a live assistant. HLS has 5–10 s.
+- **MediaMTX** converts WebRTC to **RTSP**, which OpenCV can read directly.
+- The phone and the dashboard only talk to our own server for the handshake, so one certificate is enough.
 
 ## Ground rules
 
@@ -67,7 +100,7 @@ Run the tests with `pytest`.
 ## Progress
 
 - [x] Step 1 – Project setup, server skeleton, dashboard skeleton
-- [ ] Step 2 – Live streaming from the phone
+- [x] Step 2 – Live streaming from the phone
 - [ ] Step 3 – Frame selection (sharp, new, informative)
 - [ ] Step 4 – Image enhancement (bonus)
 - [ ] Step 5 – OCR and object detection

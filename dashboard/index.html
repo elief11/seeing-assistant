@@ -7,41 +7,102 @@
   <style>
     body { font-family: system-ui, sans-serif; margin: 0; padding: 24px; background: #f5f6f8; color: #1d1f23; }
     h1 { margin-top: 0; }
-    .card { background: #fff; border-radius: 10px; padding: 16px 20px; max-width: 520px; box-shadow: 0 1px 3px #0002; }
+    h2 { margin: 0 0 12px; font-size: 1.1rem; }
+    .grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr); gap: 16px; align-items: start; }
+    @media (max-width: 800px) { .grid { grid-template-columns: 1fr; } }
+    .card { background: #fff; border-radius: 10px; padding: 16px 20px; box-shadow: 0 1px 3px #0002; }
     .dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: #c33; margin-right: 8px; }
     .dot.ok { background: #2a2; }
+    video { width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: 6px; }
+    #snapshot { width: 100%; border-radius: 6px; background: #ddd; min-height: 40px; }
     dt { font-weight: 600; margin-top: 8px; }
+    dd { margin-left: 0; }
+    button { font: inherit; padding: 6px 14px; border-radius: 6px; border: 1px solid #888; background: #fff; cursor: pointer; }
   </style>
 </head>
 <body>
   <h1>Seeing Assistant</h1>
-  <div class="card">
-    <p><span id="dot" class="dot"></span><span id="state">Connecting to server…</span></p>
-    <dl>
-      <dt>Uptime</dt><dd id="uptime">–</dd>
-      <dt>Stream URL</dt><dd id="stream">–</dd>
-      <dt>Languages</dt><dd id="langs">–</dd>
-      <dt>Frames stored</dt><dd id="frames">–</dd>
-    </dl>
+  <div class="grid">
+    <div class="card">
+      <h2>Live stream from the phone</h2>
+      <video id="live" autoplay playsinline muted></video>
+      <p><span id="liveDot" class="dot"></span><span id="liveState">Waiting for the phone…</span></p>
+    </div>
+
+    <div class="card">
+      <h2>Server status</h2>
+      <p><span id="dot" class="dot"></span><span id="state">Connecting to server…</span></p>
+      <dl>
+        <dt>Uptime</dt><dd id="uptime">–</dd>
+        <dt>Stream (what Python receives)</dt><dd id="stream">–</dd>
+        <dt>Languages</dt><dd id="langs">–</dd>
+        <dt>Frames stored</dt><dd id="frames">–</dd>
+      </dl>
+      <h2>Latest frame seen by Python</h2>
+      <img id="snapshot" alt="Latest frame received by the server">
+    </div>
   </div>
-  <!-- Step 2 adds the live video here; later steps add the timeline and Q&A history. -->
+  <!-- Later steps add the frame timeline and the question/answer history here. -->
 
   <script>
+    // ---- Server status (polled every 2 s) ----
     async function refresh() {
       try {
-        const r = await fetch("/api/health");
-        const h = await r.json();
+        const h = await (await fetch("/api/health")).json();
+        const s = h.stream;
         document.getElementById("dot").className = "dot ok";
         document.getElementById("state").textContent = "Server online";
         document.getElementById("uptime").textContent = h.uptime_seconds + " s";
-        document.getElementById("stream").textContent = h.stream_url;
+        document.getElementById("stream").textContent = s.connected
+          ? `connected · ${s.width}×${s.height} · ${s.fps} fps`
+          : "no video (phone not streaming)";
         document.getElementById("langs").textContent = h.languages.join(", ");
         document.getElementById("frames").textContent = h.frames_stored;
+        if (s.connected) document.getElementById("snapshot").src = "/api/stream/snapshot.jpg?t=" + Date.now();
+        if (s.connected && !pc) watch();   // phone just started: open the live player
       } catch {
         document.getElementById("dot").className = "dot";
         document.getElementById("state").textContent = "Server offline";
       }
     }
+
+    // ---- Live player (WebRTC, WHEP through our server) ----
+    let pc = null;
+
+    function setLive(ok, text) {
+      document.getElementById("liveDot").className = ok ? "dot ok" : "dot";
+      document.getElementById("liveState").textContent = text;
+    }
+
+    async function watch() {
+      pc = new RTCPeerConnection();
+      pc.addTransceiver("video", { direction: "recvonly" });
+      pc.ontrack = e => { document.getElementById("live").srcObject = e.streams[0] || new MediaStream([e.track]); };
+      pc.onconnectionstatechange = () => {
+        if (pc.connectionState === "connected") setLive(true, "Live");
+        if (["failed", "disconnected", "closed"].includes(pc.connectionState)) {
+          pc.close(); pc = null;
+          setLive(false, "Waiting for the phone…");
+        }
+      };
+      try {
+        await pc.setLocalDescription(await pc.createOffer());
+        await new Promise(resolve => {
+          if (pc.iceGatheringState === "complete") return resolve();
+          pc.onicegatheringstatechange = () => pc.iceGatheringState === "complete" && resolve();
+          setTimeout(resolve, 2000);
+        });
+        const r = await fetch("/api/webrtc/watch", {
+          method: "POST", headers: { "Content-Type": "application/sdp" }, body: pc.localDescription.sdp,
+        });
+        if (!r.ok) throw new Error(await r.text());
+        await pc.setRemoteDescription({ type: "answer", sdp: await r.text() });
+      } catch (err) {
+        console.warn("Live view not available yet:", err.message);
+        pc.close(); pc = null;
+      }
+    }
+
     refresh();
     setInterval(refresh, 2000);
   </script>

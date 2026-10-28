@@ -17,8 +17,12 @@ BASE_DIR = Path(__file__).resolve().parents[2]
 FRAMES_DIR = Path(os.getenv("FRAMES_DIR", BASE_DIR / "server" / "data" / "frames"))
 FRAMES_DIR.mkdir(parents=True, exist_ok=True)
 
-# Address of the live stream the server will read from (used in Step 2).
+# Address of the live stream the server reads frames from (MediaMTX, RTSP).
 STREAM_URL = os.getenv("STREAM_URL", "rtsp://localhost:8554/phone")
+
+# MediaMTX WebRTC endpoint. The server forwards the phone's and the dashboard's
+# WebRTC handshake here (see the /api/webrtc routes in main.py).
+MEDIAMTX_WEBRTC_URL = os.getenv("MEDIAMTX_WEBRTC_URL", "http://localhost:8889/phone")
 
 # Ground rule from the project: delete old frames. Minutes to keep a frame.
 FRAME_RETENTION_MINUTES = int(os.getenv("FRAME_RETENTION_MINUTES", "30"))

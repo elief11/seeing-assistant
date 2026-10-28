@@ -2,9 +2,13 @@
 fastapi
 uvicorn[standard]
 python-dotenv
+httpx              # forwards WebRTC signaling to MediaMTX
+cryptography       # creates the HTTPS certificate (scripts/make_cert.py)
+
+# Step 2 – reading the video stream
+opencv-python
 
 # Tests
 pytest
-httpx
 
-# Later steps will add: opencv-python, easyocr, ultralytics, faster-whisper, ...
+# Later steps will add: easyocr, ultralytics, faster-whisper, ...

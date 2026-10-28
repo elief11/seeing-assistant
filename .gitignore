@@ -6,6 +6,10 @@ __pycache__/
 
 # Secrets
 .env
+certs/
+
+# Downloaded programs (MediaMTX)
+tools/
 
 # Stored frames and databases (privacy: never commit captured images)
 server/data/

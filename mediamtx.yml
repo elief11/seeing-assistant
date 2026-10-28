@@ -1,0 +1,28 @@
+# MediaMTX configuration (media server that receives the phone's live video).
+# Run from the project folder:  tools\mediamtx\mediamtx.exe mediamtx.yml
+#
+#   phone ──WebRTC (WHIP)──► MediaMTX ──RTSP──► Python server (OpenCV reads frames)
+#                                     └─WebRTC (WHEP)──► web dashboard (live view)
+#
+# The phone and the dashboard never talk to MediaMTX's web port directly: the FastAPI
+# server forwards their WebRTC "handshake" (SDP offer/answer). Only the video itself
+# flows directly between the phone and MediaMTX over UDP port 8189.
+
+logLevel: info
+
+# RTSP: used by the Python server to read frames.
+rtsp: yes
+rtspAddress: :8554
+
+# WebRTC: used by the phone (publish) and the dashboard (watch).
+webrtc: yes
+webrtcAddress: :8889
+
+# Not needed in this project.
+rtmp: no
+hls: no
+srt: no
+
+paths:
+  # The phone publishes to the path "phone": rtsp://localhost:8554/phone
+  phone:

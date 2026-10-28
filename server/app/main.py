@@ -1,22 +1,35 @@
 """Entry point of the server.
 
-Run it from the `seeing-assistant` folder with:
-    uvicorn server.app.main:app --reload --host 0.0.0.0 --port 8000
+Run it from the `seeing-assistant` folder with HTTPS (needed for the phone camera):
+    uvicorn server.app.main:app --host 0.0.0.0 --port 8000 --ssl-keyfile certs/key.pem --ssl-certfile certs/cert.pem
 """
 import time
+from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+import cv2
+import httpx
+from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from . import config
+from .stream import StreamReader
 
-app = FastAPI(title="Seeing Assistant", version="0.1.0")
+STARTED_AT = time.time()
+stream = StreamReader(config.STREAM_URL)
+
+
+@asynccontextmanager
+async def lifespan(app):
+    stream.start()   # start reading the phone's video in the background
+    yield
+    stream.stop()
+
+
+app = FastAPI(title="Seeing Assistant", version="0.2.0", lifespan=lifespan)
 
 # Allow the dashboard and the phone app (other origins) to call this API.
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
-
-STARTED_AT = time.time()
 
 
 @app.get("/api/health")
@@ -26,10 +39,54 @@ def health():
         "status": "ok",
         "uptime_seconds": round(time.time() - STARTED_AT, 1),
         "stream_url": config.STREAM_URL,
+        "stream": stream.status(),
         "languages": config.LANGUAGES,
         "frames_stored": len(list(config.FRAMES_DIR.glob("*.jpg"))),
     }
 
 
-# Serve the web dashboard at http://localhost:8000/
+@app.get("/api/stream/snapshot.jpg")
+def snapshot():
+    """The newest frame the server received, as a JPEG. Proves Python sees the video."""
+    frame, _ = stream.latest()
+    if frame is None:
+        return Response(status_code=404, content="No frame received yet")
+    ok, jpg = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 80])
+    return Response(content=jpg.tobytes(), media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+
+
+# --- WebRTC signaling -------------------------------------------------------------
+# To start a WebRTC connection, the browser sends an "offer" (SDP text describing its
+# video) and gets back an "answer". WHIP is the standard for doing this to publish
+# video, WHEP to watch it. We forward both to MediaMTX, so the browser only ever
+# talks to this HTTPS server (no second certificate, no cross-origin problems).
+
+async def _forward_sdp(request: Request, endpoint: str):
+    offer = await request.body()
+    try:
+        async with httpx.AsyncClient(timeout=10) as client:
+            r = await client.post(
+                f"{config.MEDIAMTX_WEBRTC_URL}/{endpoint}",
+                content=offer,
+                headers={"Content-Type": "application/sdp"},
+            )
+    except httpx.HTTPError:
+        return Response(status_code=502, content="MediaMTX is not running")
+    return Response(content=r.content, status_code=r.status_code, media_type="application/sdp")
+
+
+@app.post("/api/webrtc/publish")
+async def webrtc_publish(request: Request):
+    """Phone -> MediaMTX (WHIP)."""
+    return await _forward_sdp(request, "whip")
+
+
+@app.post("/api/webrtc/watch")
+async def webrtc_watch(request: Request):
+    """MediaMTX -> dashboard (WHEP)."""
+    return await _forward_sdp(request, "whep")
+
+
+# Phone page at https://<laptop-ip>:8000/mobile/ and dashboard at https://localhost:8000/
+app.mount("/mobile", StaticFiles(directory=config.BASE_DIR / "mobile", html=True), name="mobile")
 app.mount("/", StaticFiles(directory=config.BASE_DIR / "dashboard", html=True), name="dashboard")
