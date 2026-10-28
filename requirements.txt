@@ -1,0 +1,10 @@
+# Step 1 – web server
+fastapi
+uvicorn[standard]
+python-dotenv
+
+# Tests
+pytest
+httpx
+
+# Later steps will add: opencv-python, easyocr, ultralytics, faster-whisper, ...

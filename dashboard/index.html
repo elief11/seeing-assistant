@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Seeing Assistant – Dashboard</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 0; padding: 24px; background: #f5f6f8; color: #1d1f23; }
+    h1 { margin-top: 0; }
+    .card { background: #fff; border-radius: 10px; padding: 16px 20px; max-width: 520px; box-shadow: 0 1px 3px #0002; }
+    .dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: #c33; margin-right: 8px; }
+    .dot.ok { background: #2a2; }
+    dt { font-weight: 600; margin-top: 8px; }
+  </style>
+</head>
+<body>
+  <h1>Seeing Assistant</h1>
+  <div class="card">
+    <p><span id="dot" class="dot"></span><span id="state">Connecting to server…</span></p>
+    <dl>
+      <dt>Uptime</dt><dd id="uptime">–</dd>
+      <dt>Stream URL</dt><dd id="stream">–</dd>
+      <dt>Languages</dt><dd id="langs">–</dd>
+      <dt>Frames stored</dt><dd id="frames">–</dd>
+    </dl>
+  </div>
+  <!-- Step 2 adds the live video here; later steps add the timeline and Q&A history. -->
+
+  <script>
+    async function refresh() {
+      try {
+        const r = await fetch("/api/health");
+        const h = await r.json();
+        document.getElementById("dot").className = "dot ok";
+        document.getElementById("state").textContent = "Server online";
+        document.getElementById("uptime").textContent = h.uptime_seconds + " s";
+        document.getElementById("stream").textContent = h.stream_url;
+        document.getElementById("langs").textContent = h.languages.join(", ");
+        document.getElementById("frames").textContent = h.frames_stored;
+      } catch {
+        document.getElementById("dot").className = "dot";
+        document.getElementById("state").textContent = "Server offline";
+      }
+    }
+    refresh();
+    setInterval(refresh, 2000);
+  </script>
+</body>
+</html>

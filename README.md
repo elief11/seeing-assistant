@@ -1,0 +1,77 @@
+# Seeing Assistant – An AI That Describes the World Out Loud
+
+Multimedia Database and Image Processing project, Fall 2026/2027.
+
+A voice assistant with eyes for blind and visually impaired users. A phone streams live video to a
+server. The server keeps the useful frames, reads text (OCR) and detects objects, and stores everything
+in a multimedia database. The user asks a question by voice, and the system answers out loud using only
+what the camera saw.
+
+> **Important:** This is a helper, not a replacement for a white cane or a guide dog. The assistant
+> never says that something is "safe", and it says "I'm not sure" when the evidence is weak.
+
+## Architecture
+
+```
+Phone camera ──live video──► Media server ──► Frame selector ──► OCR + objects ──► Database
+Phone mic ──question──► Speech-to-text ──► Search DB ──► Vision-language model ──► spoken answer
+Web dashboard: live stream, frame timeline, question/answer history
+```
+
+## Project structure
+
+| Folder | Content | Lead |
+|---|---|---|
+| `server/app/` | Python API (FastAPI): streaming intake, image processing, database, AI | – |
+| `dashboard/` | Web dashboard (served by the server at `/`) | – |
+| `mobile/` | Phone app: camera streaming, voice question, spoken answer | – |
+| `tests/` | Automated tests | everyone |
+| `docs/` | Design notes, test results, presentation | everyone |
+
+## Setup (Windows)
+
+```powershell
+# 1. Create and activate a virtual environment
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+
+# 2. Install the dependencies
+pip install -r requirements.txt
+
+# 3. Create your local settings
+copy .env.example .env
+
+# 4. Run the server
+uvicorn server.app.main:app --reload --host 0.0.0.0 --port 8000
+```
+
+Open http://localhost:8000 for the dashboard and http://localhost:8000/docs for the API documentation.
+
+Run the tests with `pytest`.
+
+## Ground rules
+
+- No face recognition.
+- Keep only the frames we need, and delete old frames automatically (`FRAME_RETENTION_MINUTES`).
+- Test only with people who agree.
+
+## Team responsibilities
+
+| Member | Area | What they built |
+|---|---|---|
+| | Mobile app and streaming | |
+| | Images and multimedia database | |
+| | AI assistant | |
+| | Web dashboard | |
+
+## Progress
+
+- [x] Step 1 – Project setup, server skeleton, dashboard skeleton
+- [ ] Step 2 – Live streaming from the phone
+- [ ] Step 3 – Frame selection (sharp, new, informative)
+- [ ] Step 4 – Image enhancement (bonus)
+- [ ] Step 5 – OCR and object detection
+- [ ] Step 6 – Multimedia database and search
+- [ ] Step 7 – Question answering pipeline
+- [ ] Step 8 – Mobile app and dashboard
+- [ ] Step 9 – Proactive warnings (bonus) and test results
