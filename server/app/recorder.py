@@ -25,10 +25,11 @@ CLEANUP_EVERY_SECONDS = 30
 
 
 class Recorder:
-    def __init__(self, stream, frames_dir, retention_minutes, process_fps, enhance=True):
+    def __init__(self, stream, frames_dir, retention_minutes, process_fps, enhance=True, on_saved=None):
         self.stream = stream
         self.frames_dir = frames_dir
         self.enhance = enhance
+        self.on_saved = on_saved      # called with the frame's name after saving (Step 5: OCR + objects)
         self.retention_seconds = retention_minutes * 60
         self.interval = 1.0 / process_fps
         self.selector = FrameSelector()
@@ -113,6 +114,8 @@ class Recorder:
             cv2.imwrite(str(self.frames_dir / f"{name}.orig.jpg"), original, [cv2.IMWRITE_JPEG_QUALITY, 85])
         meta = {k: v for k, v in result.items() if k != "keep"}
         (self.frames_dir / f"{name}.json").write_text(json.dumps(meta, indent=2))
+        if self.on_saved:
+            self.on_saved(name)
 
     def _run(self):
         last_seen = 0.0

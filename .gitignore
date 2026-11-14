@@ -16,7 +16,8 @@ tools/
 # Stored frames and databases (privacy: never commit captured images)
 server/data/
 
-# AI model weights (large files)
+# AI model weights (large files, downloaded automatically)
+models/
 *.pt
 *.onnx
 

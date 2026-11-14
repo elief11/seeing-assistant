@@ -53,5 +53,21 @@ DARK_LEVEL = float(os.getenv("DARK_LEVEL", "90"))
 SHARPEN_BELOW = float(os.getenv("SHARPEN_BELOW", "150"))
 SHARPEN_AMOUNT = float(os.getenv("SHARPEN_AMOUNT", "0.6"))
 
+# --- Text and object recognition (Step 5) -------------------------------------------
+# EasyOCR language groups: languages in one group must share a script.
+# "en,fr|ar,en" = one reader for Latin script, one for Arabic.
+OCR_LANGUAGE_GROUPS = [g.split(",") for g in os.getenv("OCR_LANGUAGE_GROUPS", "en,fr|ar,en").split("|")]
+OCR_MIN_CONFIDENCE = float(os.getenv("OCR_MIN_CONFIDENCE", "0.4"))
+# Size (longest side, pixels) of the image given to the text detector. EasyOCR's default
+# is 2560, made for scanned documents; camera frames are at most 1280.
+OCR_CANVAS_SIZE = int(os.getenv("OCR_CANVAS_SIZE", "960"))  # measured: 2x faster than 1280, same text read
+# Read at most this many text boxes per frame, biggest first (signs and labels matter most).
+OCR_MAX_BOXES = int(os.getenv("OCR_MAX_BOXES", "15"))
+# Ask the Arabic reader only about boxes the Latin reader read with less confidence than this.
+OCR_RETRY_BELOW = float(os.getenv("OCR_RETRY_BELOW", "0.7"))
+# YOLO11 nano: the smallest, fastest version (runs on a laptop CPU). Downloaded on first use.
+YOLO_MODEL = os.getenv("YOLO_MODEL", "yolo11n.pt")
+YOLO_MIN_CONFIDENCE = float(os.getenv("YOLO_MIN_CONFIDENCE", "0.35"))
+
 # Languages the assistant must support (at least two).
 LANGUAGES = os.getenv("LANGUAGES", "en,fr,ar").split(",")

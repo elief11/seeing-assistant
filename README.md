@@ -45,6 +45,10 @@ copy .env.example .env
 python scripts/make_cert.py
 ```
 
+The AI models for Step 5 (EasyOCR ~300 MB, YOLO11n 6 MB) are downloaded automatically into
+`models/` the first time the server analyses a frame. On a weak connection, download them by hand
+(see `docs/step-5-explained.md`, "Installation notes").
+
 Download MediaMTX (the media server) from https://github.com/bluenviron/mediamtx/releases: the
 `mediamtx_..._windows_amd64.zip` file. Extract `mediamtx.exe` into `tools\mediamtx\`.
 
@@ -103,7 +107,7 @@ dashboard ◄──WebRTC video── MediaMTX           (offer/answer via /api/
 - [x] Step 2 – Live streaming from the phone
 - [x] Step 3 – Frame selection (sharp, new, informative) – see `docs/step-3-explained.md`
 - [x] Step 4 – Image enhancement (bonus) – see `docs/step-4-explained.md`
-- [ ] Step 5 – OCR and object detection
+- [x] Step 5 – OCR and object detection – see `docs/step-5-explained.md`
 - [ ] Step 6 – Multimedia database and search
 - [ ] Step 7 – Question answering pipeline
 - [ ] Step 8 – Mobile app and dashboard

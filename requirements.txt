@@ -8,7 +8,12 @@ cryptography       # creates the HTTPS certificate (scripts/make_cert.py)
 # Step 2 – reading the video stream
 opencv-python
 
+# Step 5 – reading text (OCR) and finding objects. Both install PyTorch (~130 MB, CPU version).
+# The models (~300 MB) go to models/ on first use: see README.
+easyocr
+ultralytics
+
 # Tests
 pytest
 
-# Later steps will add: easyocr, ultralytics, faster-whisper, ...
+# Later steps will add: faster-whisper, ...

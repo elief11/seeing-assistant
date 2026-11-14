@@ -14,13 +14,15 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from . import config
+from .analyzer import AnalysisWorker
 from .recorder import Recorder
 from .stream import StreamReader
 
 STARTED_AT = time.time()
 stream = StreamReader(config.STREAM_URL)
+analysis = AnalysisWorker(config.FRAMES_DIR)
 recorder = Recorder(stream, config.FRAMES_DIR, config.FRAME_RETENTION_MINUTES, config.PROCESS_FPS,
-                    enhance=config.ENHANCE)
+                    enhance=config.ENHANCE, on_saved=analysis.submit)
 
 
 def _wifi_ip():
@@ -37,12 +39,14 @@ def _wifi_ip():
 async def lifespan(app):
     stream.start()   # start reading the phone's video in the background
     recorder.start()  # start picking and saving the good frames
+    analysis.start()  # start reading text and finding objects in saved frames
     # Uvicorn prints "https://0.0.0.0:8000", which a browser can't open. Print the real links.
     print("\n" + "=" * 60)
     print("  Laptop dashboard : https://localhost:8000")
     print(f"  Phone            : https://{_wifi_ip()}:8000/mobile/")
     print("=" * 60 + "\n", flush=True)
     yield
+    analysis.stop()
     recorder.stop()
     stream.stop()
 
@@ -62,6 +66,7 @@ def health():
         "stream_url": config.STREAM_URL,
         "stream": stream.status(),
         "selector": recorder.status(),
+        "analysis": analysis.status(),
         "cutoffs": {
             "brightness": [config.BRIGHTNESS_MIN, config.BRIGHTNESS_MAX],
             "sharpness": config.SHARPNESS_MIN,

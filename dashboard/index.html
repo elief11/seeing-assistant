@@ -21,7 +21,7 @@
     .decision { font-size: 1.2rem; font-weight: 600; }
     .scores { width: 100%; border-collapse: collapse; }
     .scores th, .scores td { text-align: left; padding: 4px 6px; border-bottom: 1px solid #eee; }
-    .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; }
+    .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
     .gallery figure { margin: 0; font-size: .8rem; color: #444; }
     .gallery img { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 6px; background: #ddd; }
     .tag { display: inline-block; background: #fff3c4; color: #6b5200; border-radius: 4px; padding: 0 4px; margin-left: 2px; }
@@ -48,6 +48,7 @@
         <dt>Stream (what Python receives)</dt><dd id="stream">–</dd>
         <dt>Languages</dt><dd id="langs">–</dd>
         <dt>Frames stored</dt><dd id="frames">–</dd>
+        <dt>Text &amp; object recognition</dt><dd id="analysis">–</dd>
       </dl>
       <h2>Latest frame seen by Python</h2>
       <img id="snapshot" alt="Latest frame received by the server">
@@ -92,6 +93,7 @@
           ? `connected · ${s.width}×${s.height} · ${s.fps} fps`
           : "no video (phone not streaming)";
         showSelector(h.selector, h.cutoffs);
+        showAnalysis(h.analysis);
         document.getElementById("langs").textContent = h.languages.join(", ");
         document.getElementById("frames").textContent = h.frames_stored;
         if (s.connected) document.getElementById("snapshot").src = "/api/stream/snapshot.jpg?t=" + Date.now();
@@ -127,6 +129,24 @@
       if (sel.kept !== lastGalleryCount) { lastGalleryCount = sel.kept; refreshGallery(); }
     }
 
+    let lastAnalysed = -1;
+    function showAnalysis(a) {
+      const t = a.last ? ` · last: OCR ${a.last.timing_ms.ocr} ms, objects ${a.last.timing_ms.objects} ms` : "";
+      set("analysis", a.error ? "⚠️ " + a.error : `${a.analysed} analysed, ${a.waiting} waiting${t}`);
+      if (a.analysed !== lastAnalysed) { lastAnalysed = a.analysed; refreshGallery(); }
+    }
+
+    // Text with <, > or & (e.g. read by OCR) must not be interpreted as HTML.
+    const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+    function describeAnalysis(an) {
+      if (!an) return '<div class="muted">🔎 analysing…</div>';
+      const words = an.text.map(t => `"${esc(t.text)}" (${t.position})`).join(", ");
+      const things = an.objects.map(o => `${esc(o.label)} (${o.position})`).join(", ");
+      return `<div>📝 ${words || '<span class="muted">no text</span>'}</div>
+              <div>📦 ${things || '<span class="muted">no objects</span>'}</div>`;
+    }
+
     async function refreshGallery() {
       const frames = await (await fetch("/api/frames?limit=12")).json();
       const gallery = document.getElementById("gallery");
@@ -135,7 +155,8 @@
         <figure>
           <img src="${f.url}" alt="Saved frame" loading="lazy">
           <figcaption>${new Date(f.time * 1000).toLocaleTimeString()} · sharp ${f.sharpness}
-            ${(f.enhanced || []).map(s => `<span class="tag">✨ ${s}</span>`).join("")}</figcaption>
+            ${(f.enhanced || []).map(s => `<span class="tag">✨ ${s}</span>`).join("")}
+            ${describeAnalysis(f.analysis)}</figcaption>
         </figure>`).join("");
 
       // Before / after of the newest enhanced frame
