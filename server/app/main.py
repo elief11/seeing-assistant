@@ -3,6 +3,7 @@
 Run it from the `seeing-assistant` folder with HTTPS (needed for the phone camera):
     uvicorn server.app.main:app --host 0.0.0.0 --port 8000 --ssl-keyfile certs/key.pem --ssl-certfile certs/cert.pem
 """
+import socket
 import time
 from contextlib import asynccontextmanager
 
@@ -19,9 +20,24 @@ STARTED_AT = time.time()
 stream = StreamReader(config.STREAM_URL)
 
 
+def _wifi_ip():
+    """The laptop's address on the Wi-Fi, which the phone uses to reach us."""
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("8.8.8.8", 80))  # no data is sent; this just picks the right network card
+            return s.getsockname()[0]
+    except OSError:
+        return "<laptop-ip>"
+
+
 @asynccontextmanager
 async def lifespan(app):
     stream.start()   # start reading the phone's video in the background
+    # Uvicorn prints "https://0.0.0.0:8000", which a browser can't open. Print the real links.
+    print("\n" + "=" * 60)
+    print("  Laptop dashboard : https://localhost:8000")
+    print(f"  Phone            : https://{_wifi_ip()}:8000/mobile/")
+    print("=" * 60 + "\n", flush=True)
     yield
     stream.stop()
 
