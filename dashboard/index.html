@@ -24,6 +24,10 @@
     .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; }
     .gallery figure { margin: 0; font-size: .8rem; color: #444; }
     .gallery img { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 6px; background: #ddd; }
+    .tag { display: inline-block; background: #fff3c4; color: #6b5200; border-radius: 4px; padding: 0 4px; margin-left: 2px; }
+    .before-after { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .before-after figure { margin: 0; font-size: .85rem; text-align: center; }
+    .before-after img { width: 100%; border-radius: 6px; background: #ddd; }
     button { font: inherit; padding: 6px 14px; border-radius: 6px; border: 1px solid #888; background: #fff; cursor: pointer; }
   </style>
 </head>
@@ -65,8 +69,12 @@
         <tr><td>Contrast</td><td id="s-contrast">–</td><td id="c-contrast">–</td></tr>
         <tr><td>Edge density</td><td id="s-edges">–</td><td id="c-edges">–</td></tr>
         <tr><td>Difference from last saved</td><td id="s-novelty">–</td><td id="c-novelty">–</td></tr>
+        <tr><td>Enhancement</td><td id="s-enhanced" colspan="2">–</td></tr>
       </table>
       <p id="counts" class="muted">–</p>
+
+      <h2 style="margin-top: 20px">Enhancement: before / after</h2>
+      <div id="beforeAfter" class="before-after"><p class="muted">No enhanced frame yet. Try a dark room.</p></div>
     </div>
   </div>
   <!-- Later steps add the question/answer history here. -->
@@ -112,6 +120,7 @@
         set("s-contrast", r.contrast);
         set("s-edges", (r.edge_density * 100).toFixed(1) + " %");
         set("s-novelty", r.novelty_bits + " bits");
+        set("s-enhanced", r.enhanced && r.enhanced.length ? r.enhanced.join(", ") : "none needed");
       }
       const reasons = Object.entries(sel.reasons).map(([k, v]) => `${k}: ${v}`).join(" · ");
       set("counts", `Checked ${sel.evaluated} frames, saved ${sel.kept}. ${reasons}`);
@@ -125,8 +134,17 @@
       gallery.innerHTML = frames.map(f => `
         <figure>
           <img src="${f.url}" alt="Saved frame" loading="lazy">
-          <figcaption>${new Date(f.time * 1000).toLocaleTimeString()} · sharp ${f.sharpness}</figcaption>
+          <figcaption>${new Date(f.time * 1000).toLocaleTimeString()} · sharp ${f.sharpness}
+            ${(f.enhanced || []).map(s => `<span class="tag">✨ ${s}</span>`).join("")}</figcaption>
         </figure>`).join("");
+
+      // Before / after of the newest enhanced frame
+      const e = frames.find(f => f.original_url);
+      if (e) {
+        document.getElementById("beforeAfter").innerHTML = `
+          <figure><img src="${e.original_url}" alt="Camera frame before enhancement"><figcaption>Before (camera)</figcaption></figure>
+          <figure><img src="${e.url}" alt="Frame after enhancement"><figcaption>After: ${e.enhanced.join(", ")}</figcaption></figure>`;
+      }
     }
 
     // ---- Live player (WebRTC, WHEP through our server) ----

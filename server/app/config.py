@@ -44,5 +44,14 @@ CONTRAST_MIN = float(os.getenv("CONTRAST_MIN", "20"))
 # 1 % edges: low on purpose, a closed door on a plain wall has few edges but matters.
 EDGE_DENSITY_MIN = float(os.getenv("EDGE_DENSITY_MIN", "0.01"))
 
+# --- Image enhancement (Step 4, bonus) ---------------------------------------------
+# Turn off (ENHANCE=0) to compare results with and without enhancement.
+ENHANCE = os.getenv("ENHANCE", "1") == "1"
+# Frames darker than this mean grey level get brightened (gamma + CLAHE) before the checks.
+DARK_LEVEL = float(os.getenv("DARK_LEVEL", "90"))
+# Kept frames softer than this sharpness get an unsharp mask (helps OCR in Step 5).
+SHARPEN_BELOW = float(os.getenv("SHARPEN_BELOW", "150"))
+SHARPEN_AMOUNT = float(os.getenv("SHARPEN_AMOUNT", "0.6"))
+
 # Languages the assistant must support (at least two).
 LANGUAGES = os.getenv("LANGUAGES", "en,fr,ar").split(",")

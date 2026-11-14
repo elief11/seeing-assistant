@@ -19,7 +19,8 @@ from .stream import StreamReader
 
 STARTED_AT = time.time()
 stream = StreamReader(config.STREAM_URL)
-recorder = Recorder(stream, config.FRAMES_DIR, config.FRAME_RETENTION_MINUTES, config.PROCESS_FPS)
+recorder = Recorder(stream, config.FRAMES_DIR, config.FRAME_RETENTION_MINUTES, config.PROCESS_FPS,
+                    enhance=config.ENHANCE)
 
 
 def _wifi_ip():
@@ -69,7 +70,7 @@ def health():
             "novelty_bits": config.NOVELTY_MIN_BITS,
         },
         "languages": config.LANGUAGES,
-        "frames_stored": len(list(config.FRAMES_DIR.glob("*.jpg"))),
+        "frames_stored": len(list(config.FRAMES_DIR.glob("*.json"))),  # one .json per saved frame
     }
 
 

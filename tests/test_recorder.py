@@ -4,9 +4,10 @@ from server.app.recorder import Recorder
 from tests.test_frame_selector import scene
 
 
-def make_recorder(tmp_path):
+def make_recorder(tmp_path, enhance=False):
     # The stream is not used by process()/cleanup(), so None is fine here.
-    return Recorder(stream=None, frames_dir=tmp_path, retention_minutes=30, process_fps=3)
+    # Enhancement is off by default here: these tests check Step 3 only.
+    return Recorder(stream=None, frames_dir=tmp_path, retention_minutes=30, process_fps=3, enhance=enhance)
 
 
 def test_good_frame_is_saved_with_its_scores(tmp_path):

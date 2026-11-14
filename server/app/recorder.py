@@ -5,6 +5,9 @@ second, asks the FrameSelector whether to keep it, and if so saves:
     <frames_dir>/20261114-153012-250.jpg    the picture
     <frames_dir>/20261114-153012-250.json   its time and scores (used by the database in Step 6)
 
+If a frame was enhanced (Step 4), the untouched camera frame is also kept as
+    <frames_dir>/20261114-153012-250.orig.jpg   for the before/after comparison
+
 It also deletes frames older than the retention time (project ground rule:
 "keep only what you need and delete old frames").
 """
@@ -15,15 +18,17 @@ from collections import Counter
 
 import cv2
 
+from . import config, enhancer
 from .frame_selector import FrameSelector
 
 CLEANUP_EVERY_SECONDS = 30
 
 
 class Recorder:
-    def __init__(self, stream, frames_dir, retention_minutes, process_fps):
+    def __init__(self, stream, frames_dir, retention_minutes, process_fps, enhance=True):
         self.stream = stream
         self.frames_dir = frames_dir
+        self.enhance = enhance
         self.retention_seconds = retention_minutes * 60
         self.interval = 1.0 / process_fps
         self.selector = FrameSelector()
@@ -61,15 +66,26 @@ class Recorder:
             except (OSError, ValueError):
                 continue  # file being written or deleted right now
             meta["url"] = f"/frames/{meta_path.stem}.jpg"
+            if meta.get("enhanced"):
+                meta["original_url"] = f"/frames/{meta_path.stem}.orig.jpg"
             frames.append(meta)
         return frames
 
     def process(self, frame, timestamp):
         """Judge one frame and save it if it is good. Returns the selector's result."""
-        result = self.selector.evaluate(frame)
+        # Step 4: fix dark frames BEFORE judging, so they aren't wrongly rejected.
+        fixed, steps = enhancer.fix_lighting(frame) if self.enhance else (frame, [])
+        result = self.selector.evaluate(fixed)
         result["time"] = timestamp
         if result["keep"]:
-            self._save(frame, timestamp, result)
+            # Step 4: sharpen soft frames AFTER judging, so sharpening can't fool the blur check.
+            if self.enhance and result["sharpness"] < config.SHARPEN_BELOW:
+                fixed = enhancer.sharpen(fixed)
+                steps = steps + ["sharpened"]
+            result["enhanced"] = steps
+            self._save(fixed, timestamp, result, original=frame if steps else None)
+        else:
+            result["enhanced"] = steps
         with self._lock:
             self._last_result = result
             self._counts[result["reason"]] += 1
@@ -85,14 +101,16 @@ class Recorder:
             except (OSError, ValueError, KeyError):
                 continue
             if taken_at < cutoff:
-                meta_path.with_suffix(".jpg").unlink(missing_ok=True)
-                meta_path.unlink(missing_ok=True)
+                for path in self.frames_dir.glob(meta_path.stem + ".*"):  # .jpg, .orig.jpg, .json
+                    path.unlink(missing_ok=True)
                 deleted += 1
         return deleted
 
-    def _save(self, frame, timestamp, result):
+    def _save(self, frame, timestamp, result, original=None):
         name = time.strftime("%Y%m%d-%H%M%S", time.localtime(timestamp)) + f"-{int(timestamp * 1000) % 1000:03d}"
         cv2.imwrite(str(self.frames_dir / f"{name}.jpg"), frame, [cv2.IMWRITE_JPEG_QUALITY, 85])
+        if original is not None:
+            cv2.imwrite(str(self.frames_dir / f"{name}.orig.jpg"), original, [cv2.IMWRITE_JPEG_QUALITY, 85])
         meta = {k: v for k, v in result.items() if k != "keep"}
         (self.frames_dir / f"{name}.json").write_text(json.dumps(meta, indent=2))
 
