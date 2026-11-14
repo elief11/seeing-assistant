@@ -16,6 +16,8 @@ os.environ.setdefault("OPENCV_FFMPEG_CAPTURE_OPTIONS", "rtsp_transport;tcp")
 
 import cv2  # noqa: E402
 
+OPEN_TIMEOUT_MS = 3000
+
 
 class StreamReader:
     def __init__(self, url):
@@ -57,7 +59,12 @@ class StreamReader:
 
     def _run(self):
         while self._running:
-            cap = cv2.VideoCapture(self.url, cv2.CAP_FFMPEG)
+            # Give up after 3 s instead of FFmpeg's default 30 s, so the server
+            # notices a stopped phone quickly and Ctrl+C stops it quickly.
+            cap = cv2.VideoCapture(self.url, cv2.CAP_FFMPEG, [
+                cv2.CAP_PROP_OPEN_TIMEOUT_MSEC, OPEN_TIMEOUT_MS,
+                cv2.CAP_PROP_READ_TIMEOUT_MSEC, OPEN_TIMEOUT_MS,
+            ])
             if not cap.isOpened():
                 # Phone not streaming yet: try again in a moment.
                 self._set_connected(False)
