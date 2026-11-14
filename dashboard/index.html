@@ -35,6 +35,7 @@
       <dl>
         <dt>Uptime</dt><dd id="uptime">–</dd>
         <dt>Stream (what Python receives)</dt><dd id="stream">–</dd>
+        <dt>Sharpness of the latest frame</dt><dd id="sharp">–</dd>
         <dt>Languages</dt><dd id="langs">–</dd>
         <dt>Frames stored</dt><dd id="frames">–</dd>
       </dl>
@@ -56,6 +57,7 @@
         document.getElementById("stream").textContent = s.connected
           ? `connected · ${s.width}×${s.height} · ${s.fps} fps`
           : "no video (phone not streaming)";
+        document.getElementById("sharp").textContent = h.sharpness ?? "–";
         document.getElementById("langs").textContent = h.languages.join(", ");
         document.getElementById("frames").textContent = h.frames_stored;
         if (s.connected) document.getElementById("snapshot").src = "/api/stream/snapshot.jpg?t=" + Date.now();

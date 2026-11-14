@@ -12,7 +12,7 @@ from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from . import config
+from . import config, frame_selector
 from .stream import StreamReader
 
 STARTED_AT = time.time()
@@ -35,7 +35,9 @@ app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], all
 @app.get("/api/health")
 def health():
     """Tiny endpoint to check the server is alive. The dashboard polls it."""
+    frame, _ = stream.latest()
     return {
+        "sharpness": round(frame_selector.sharpness(frame), 1) if frame is not None else None,
         "status": "ok",
         "uptime_seconds": round(time.time() - STARTED_AT, 1),
         "stream_url": config.STREAM_URL,
