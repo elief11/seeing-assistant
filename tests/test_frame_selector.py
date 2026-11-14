@@ -2,6 +2,7 @@ import cv2
 import numpy as np
 
 from server.app import frame_selector
+from server.app.frame_selector import FrameSelector
 
 
 def checkerboard():
@@ -11,6 +12,22 @@ def checkerboard():
     return cv2.cvtColor(gray, cv2.COLOR_GRAY2BGR)
 
 
+def scene(seed):
+    """A synthetic textured "scene": random shapes, different for each seed."""
+    rng = np.random.default_rng(seed)
+    img = np.full((720, 1280, 3), 120, np.uint8)
+    for _ in range(40):
+        x, y = rng.integers(0, 1280), rng.integers(0, 720)
+        colour = tuple(int(c) for c in rng.integers(0, 256, 3))
+        cv2.rectangle(img, (x, y), (x + rng.integers(40, 300), y + rng.integers(40, 300)), colour, -1)
+    return img
+
+
+GREY_WALL = np.full((720, 1280, 3), 128, np.uint8)
+
+
+# --- 1. Sharp -------------------------------------------------------------------
+
 def test_blur_lowers_sharpness():
     sharp = checkerboard()
     blurry = cv2.GaussianBlur(sharp, (31, 31), 0)  # simulate a shaky camera
@@ -18,5 +35,44 @@ def test_blur_lowers_sharpness():
 
 
 def test_plain_image_has_zero_sharpness():
-    grey_wall = np.full((720, 1280, 3), 128, np.uint8)  # no edges at all
-    assert frame_selector.sharpness(grey_wall) == 0
+    assert frame_selector.sharpness(GREY_WALL) == 0
+
+
+# --- 2. Informative -------------------------------------------------------------
+
+def test_blank_wall_is_not_informative():
+    info = frame_selector.informativeness(GREY_WALL)
+    assert info["contrast"] == 0 and info["edge_density"] == 0
+
+
+def test_textured_scene_is_informative():
+    info = frame_selector.informativeness(scene(1))
+    assert info["contrast"] > 20 and info["edge_density"] > 0.01
+
+
+# --- 3. New ---------------------------------------------------------------------
+
+def test_same_image_has_same_fingerprint():
+    assert frame_selector.hamming(frame_selector.dhash(scene(1)), frame_selector.dhash(scene(1))) == 0
+
+
+def test_small_brightness_change_keeps_fingerprint_close():
+    a = scene(1)
+    brighter = cv2.convertScaleAbs(a, alpha=1.0, beta=15)  # lights got a bit brighter
+    assert frame_selector.hamming(frame_selector.dhash(a), frame_selector.dhash(brighter)) < 10
+
+
+def test_different_scenes_have_different_fingerprints():
+    assert frame_selector.hamming(frame_selector.dhash(scene(1)), frame_selector.dhash(scene(2))) >= 10
+
+
+# --- Decision -------------------------------------------------------------------
+
+def test_selector_decisions():
+    selector = FrameSelector()
+    assert selector.evaluate(scene(1))["reason"] == "kept"                     # first good frame
+    assert selector.evaluate(scene(1))["reason"] == "same as last saved"       # standing still
+    assert selector.evaluate(cv2.GaussianBlur(scene(2), (41, 41), 0))["reason"] == "blurry"
+    assert selector.evaluate(np.zeros((720, 1280, 3), np.uint8))["reason"] == "too dark"
+    assert selector.evaluate(GREY_WALL)["reason"] in ("blurry", "nothing to see")
+    assert selector.evaluate(scene(2))["reason"] == "kept"                     # new scene

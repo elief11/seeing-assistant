@@ -101,7 +101,7 @@ dashboard ◄──WebRTC video── MediaMTX           (offer/answer via /api/
 
 - [x] Step 1 – Project setup, server skeleton, dashboard skeleton
 - [x] Step 2 – Live streaming from the phone
-- [ ] Step 3 – Frame selection (sharp, new, informative)
+- [x] Step 3 – Frame selection (sharp, new, informative) – see `docs/step-3-explained.md`
 - [ ] Step 4 – Image enhancement (bonus)
 - [ ] Step 5 – OCR and object detection
 - [ ] Step 6 – Multimedia database and search

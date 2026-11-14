@@ -27,5 +27,21 @@ MEDIAMTX_WEBRTC_URL = os.getenv("MEDIAMTX_WEBRTC_URL", "http://localhost:8889/ph
 # Ground rule from the project: delete old frames. Minutes to keep a frame.
 FRAME_RETENTION_MINUTES = int(os.getenv("FRAME_RETENTION_MINUTES", "30"))
 
+# --- Frame selection (Step 3) ---------------------------------------------------
+# How many frames per second the selector looks at. The phone sends 15; checking
+# 3 is enough to never miss a scene and leaves CPU for OCR and AI later.
+PROCESS_FPS = float(os.getenv("PROCESS_FPS", "3"))
+# 1. Sharp: minimum variance of the Laplacian (measured on a 640-px-wide copy).
+SHARPNESS_MIN = float(os.getenv("SHARPNESS_MIN", "50"))
+# 2. New: minimum number of different bits (out of 64) between the frame's
+#    fingerprint and the last saved frame's fingerprint.
+NOVELTY_MIN_BITS = int(os.getenv("NOVELTY_MIN_BITS", "10"))
+# 3. Informative: not too dark/bright, enough contrast, enough edges.
+BRIGHTNESS_MIN = float(os.getenv("BRIGHTNESS_MIN", "25"))
+BRIGHTNESS_MAX = float(os.getenv("BRIGHTNESS_MAX", "235"))
+CONTRAST_MIN = float(os.getenv("CONTRAST_MIN", "20"))
+# 1 % edges: low on purpose, a closed door on a plain wall has few edges but matters.
+EDGE_DENSITY_MIN = float(os.getenv("EDGE_DENSITY_MIN", "0.01"))
+
 # Languages the assistant must support (at least two).
 LANGUAGES = os.getenv("LANGUAGES", "en,fr,ar").split(",")

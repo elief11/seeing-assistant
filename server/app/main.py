@@ -13,11 +13,13 @@ from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from . import config, frame_selector
+from . import config
+from .recorder import Recorder
 from .stream import StreamReader
 
 STARTED_AT = time.time()
 stream = StreamReader(config.STREAM_URL)
+recorder = Recorder(stream, config.FRAMES_DIR, config.FRAME_RETENTION_MINUTES, config.PROCESS_FPS)
 
 
 def _wifi_ip():
@@ -33,12 +35,14 @@ def _wifi_ip():
 @asynccontextmanager
 async def lifespan(app):
     stream.start()   # start reading the phone's video in the background
+    recorder.start()  # start picking and saving the good frames
     # Uvicorn prints "https://0.0.0.0:8000", which a browser can't open. Print the real links.
     print("\n" + "=" * 60)
     print("  Laptop dashboard : https://localhost:8000")
     print(f"  Phone            : https://{_wifi_ip()}:8000/mobile/")
     print("=" * 60 + "\n", flush=True)
     yield
+    recorder.stop()
     stream.stop()
 
 
@@ -51,13 +55,19 @@ app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], all
 @app.get("/api/health")
 def health():
     """Tiny endpoint to check the server is alive. The dashboard polls it."""
-    frame, _ = stream.latest()
     return {
-        "sharpness": round(frame_selector.sharpness(frame), 1) if frame is not None else None,
         "status": "ok",
         "uptime_seconds": round(time.time() - STARTED_AT, 1),
         "stream_url": config.STREAM_URL,
         "stream": stream.status(),
+        "selector": recorder.status(),
+        "cutoffs": {
+            "brightness": [config.BRIGHTNESS_MIN, config.BRIGHTNESS_MAX],
+            "sharpness": config.SHARPNESS_MIN,
+            "contrast": config.CONTRAST_MIN,
+            "edge_density": config.EDGE_DENSITY_MIN,
+            "novelty_bits": config.NOVELTY_MIN_BITS,
+        },
         "languages": config.LANGUAGES,
         "frames_stored": len(list(config.FRAMES_DIR.glob("*.jpg"))),
     }
@@ -71,6 +81,12 @@ def snapshot():
         return Response(status_code=404, content="No frame received yet")
     ok, jpg = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 80])
     return Response(content=jpg.tobytes(), media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+
+
+@app.get("/api/frames")
+def recent_frames(limit: int = 12):
+    """The newest frames the selector saved, with their scores (for the dashboard timeline)."""
+    return recorder.recent(limit)
 
 
 # --- WebRTC signaling -------------------------------------------------------------
@@ -106,5 +122,6 @@ async def webrtc_watch(request: Request):
 
 
 # Phone page at https://<laptop-ip>:8000/mobile/ and dashboard at https://localhost:8000/
+app.mount("/frames", StaticFiles(directory=config.FRAMES_DIR), name="frames")
 app.mount("/mobile", StaticFiles(directory=config.BASE_DIR / "mobile", html=True), name="mobile")
 app.mount("/", StaticFiles(directory=config.BASE_DIR / "dashboard", html=True), name="dashboard")

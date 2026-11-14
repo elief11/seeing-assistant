@@ -17,6 +17,13 @@
     #snapshot { width: 100%; border-radius: 6px; background: #ddd; min-height: 40px; }
     dt { font-weight: 600; margin-top: 8px; }
     dd { margin-left: 0; }
+    .muted { color: #666; }
+    .decision { font-size: 1.2rem; font-weight: 600; }
+    .scores { width: 100%; border-collapse: collapse; }
+    .scores th, .scores td { text-align: left; padding: 4px 6px; border-bottom: 1px solid #eee; }
+    .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; }
+    .gallery figure { margin: 0; font-size: .8rem; color: #444; }
+    .gallery img { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 6px; background: #ddd; }
     button { font: inherit; padding: 6px 14px; border-radius: 6px; border: 1px solid #888; background: #fff; cursor: pointer; }
   </style>
 </head>
@@ -35,7 +42,6 @@
       <dl>
         <dt>Uptime</dt><dd id="uptime">–</dd>
         <dt>Stream (what Python receives)</dt><dd id="stream">–</dd>
-        <dt>Sharpness of the latest frame</dt><dd id="sharp">–</dd>
         <dt>Languages</dt><dd id="langs">–</dd>
         <dt>Frames stored</dt><dd id="frames">–</dd>
       </dl>
@@ -43,7 +49,27 @@
       <img id="snapshot" alt="Latest frame received by the server">
     </div>
   </div>
-  <!-- Later steps add the frame timeline and the question/answer history here. -->
+  <div class="grid" style="margin-top: 16px">
+    <div class="card">
+      <h2>Saved frames (newest first)</h2>
+      <div id="gallery" class="gallery"><p class="muted">No frame saved yet.</p></div>
+    </div>
+
+    <div class="card">
+      <h2>Frame selector (latest frame checked)</h2>
+      <p id="decision" class="decision">–</p>
+      <table class="scores">
+        <tr><th>Check</th><th>Value</th><th>Needed</th></tr>
+        <tr><td>Brightness</td><td id="s-bright">–</td><td id="c-bright">–</td></tr>
+        <tr><td>Sharpness</td><td id="s-sharp">–</td><td id="c-sharp">–</td></tr>
+        <tr><td>Contrast</td><td id="s-contrast">–</td><td id="c-contrast">–</td></tr>
+        <tr><td>Edge density</td><td id="s-edges">–</td><td id="c-edges">–</td></tr>
+        <tr><td>Difference from last saved</td><td id="s-novelty">–</td><td id="c-novelty">–</td></tr>
+      </table>
+      <p id="counts" class="muted">–</p>
+    </div>
+  </div>
+  <!-- Later steps add the question/answer history here. -->
 
   <script>
     // ---- Server status (polled every 2 s) ----
@@ -57,7 +83,7 @@
         document.getElementById("stream").textContent = s.connected
           ? `connected · ${s.width}×${s.height} · ${s.fps} fps`
           : "no video (phone not streaming)";
-        document.getElementById("sharp").textContent = h.sharpness ?? "–";
+        showSelector(h.selector, h.cutoffs);
         document.getElementById("langs").textContent = h.languages.join(", ");
         document.getElementById("frames").textContent = h.frames_stored;
         if (s.connected) document.getElementById("snapshot").src = "/api/stream/snapshot.jpg?t=" + Date.now();
@@ -66,6 +92,41 @@
         document.getElementById("dot").className = "dot";
         document.getElementById("state").textContent = "Server offline";
       }
+    }
+
+    // ---- Frame selector: scores of the latest checked frame + saved frames ----
+    const set = (id, text) => { document.getElementById(id).textContent = text; };
+    let lastGalleryCount = -1;
+
+    function showSelector(sel, c) {
+      set("c-bright", `${c.brightness[0]} – ${c.brightness[1]}`);
+      set("c-sharp", "≥ " + c.sharpness);
+      set("c-contrast", "≥ " + c.contrast);
+      set("c-edges", "≥ " + (c.edge_density * 100) + " %");
+      set("c-novelty", `≥ ${c.novelty_bits} / 64 bits`);
+      const r = sel.last;
+      if (r) {
+        set("decision", r.keep ? "✅ Saved" : "❌ Skipped: " + r.reason);
+        set("s-bright", r.brightness);
+        set("s-sharp", r.sharpness);
+        set("s-contrast", r.contrast);
+        set("s-edges", (r.edge_density * 100).toFixed(1) + " %");
+        set("s-novelty", r.novelty_bits + " bits");
+      }
+      const reasons = Object.entries(sel.reasons).map(([k, v]) => `${k}: ${v}`).join(" · ");
+      set("counts", `Checked ${sel.evaluated} frames, saved ${sel.kept}. ${reasons}`);
+      if (sel.kept !== lastGalleryCount) { lastGalleryCount = sel.kept; refreshGallery(); }
+    }
+
+    async function refreshGallery() {
+      const frames = await (await fetch("/api/frames?limit=12")).json();
+      const gallery = document.getElementById("gallery");
+      if (!frames.length) { gallery.innerHTML = '<p class="muted">No frame saved yet.</p>'; return; }
+      gallery.innerHTML = frames.map(f => `
+        <figure>
+          <img src="${f.url}" alt="Saved frame" loading="lazy">
+          <figcaption>${new Date(f.time * 1000).toLocaleTimeString()} · sharp ${f.sharpness}</figcaption>
+        </figure>`).join("");
     }
 
     // ---- Live player (WebRTC, WHEP through our server) ----
