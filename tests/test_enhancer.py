@@ -11,10 +11,16 @@ def dark(img, factor=0.2):
     return (img.astype(np.float32) * factor).astype(np.uint8)
 
 
+def noisy(img, sigma=6, seed=0):
+    """Simulate camera sensor grain, which is strong in dark rooms."""
+    noise = np.random.default_rng(seed).normal(0, sigma, img.shape)
+    return np.clip(img.astype(np.float32) + noise, 0, 255).astype(np.uint8)
+
+
 def test_dark_frame_gets_brighter_and_more_contrasted():
     before = dark(scene(1))
     after, steps = enhancer.fix_lighting(before)
-    assert steps == ["brightened"]
+    assert steps == ["denoised", "brightened"]
     assert enhancer.brightness(after) > 2 * enhancer.brightness(before)
     assert frame_selector.informativeness(after)["contrast"] > frame_selector.informativeness(before)["contrast"]
 
@@ -51,6 +57,22 @@ def test_dark_and_blurry_frame_stays_rejected(tmp_path):
     shaky_dark = dark(cv2.GaussianBlur(scene(1), (9, 9), 0), 0.3)
     result = make_recorder(tmp_path, enhance=True).process(shaky_dark, 1_700_000_000.0)
     assert result["reason"] == "blurry"
+
+
+def test_denoise_removes_grain_but_keeps_edges():
+    clean = scene(1)
+    grainy = noisy(clean)
+    denoised = enhancer.denoise(grainy)
+    # Grain: the denoised image is closer to the clean one than the grainy image was.
+    assert np.abs(denoised.astype(int) - clean).mean() < np.abs(grainy.astype(int) - clean).mean()
+    # Edges: unlike a plain blur, the bilateral filter keeps most of the sharpness.
+    plain_blur = cv2.GaussianBlur(grainy, (9, 9), 0)
+    assert frame_selector.sharpness(denoised) > 2 * frame_selector.sharpness(plain_blur)
+
+
+def test_sharp_dark_grainy_frame_is_still_rescued(tmp_path):
+    result = make_recorder(tmp_path, enhance=True).process(noisy(dark(scene(1), 0.3)), 1_700_000_000.0)
+    assert result["keep"] is True
 
 
 def test_enhanced_frame_keeps_its_original_and_cleanup_removes_both(tmp_path):
