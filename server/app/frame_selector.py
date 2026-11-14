@@ -20,10 +20,15 @@ WORK_WIDTH = 640
 
 
 def _small_gray(frame):
-    """Resize to WORK_WIDTH and convert to grey (colour doesn't matter here)."""
+    """Shrink to WORK_WIDTH (never enlarge) and convert to grey (colour doesn't matter here).
+
+    Never enlarge: when Wi-Fi is weak the phone lowers its resolution (e.g. 360 px
+    wide), and enlarging that to 640 px would blur it and make every frame "blurry".
+    """
     h, w = frame.shape[:2]
-    small = cv2.resize(frame, (WORK_WIDTH, int(h * WORK_WIDTH / w)))
-    return cv2.cvtColor(small, cv2.COLOR_BGR2GRAY)
+    if w > WORK_WIDTH:
+        frame = cv2.resize(frame, (WORK_WIDTH, int(h * WORK_WIDTH / w)))
+    return cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
 
 
 # --- 1. Sharp -----------------------------------------------------------------

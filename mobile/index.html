@@ -90,6 +90,17 @@
         if (!r.ok) throw new Error("server answered " + r.status + ": " + await r.text());
         await pc.setRemoteDescription({ type: "answer", sdp: await r.text() });
 
+        // When the network or the camera struggles, WebRTC lowers the resolution by default.
+        // For reading signs, detail matters more than smooth motion: keep the resolution
+        // and drop frames instead (the server only checks 3 per second anyway).
+        try {
+          const params = transceiver.sender.getParameters();
+          params.degradationPreference = "maintain-resolution";
+          if (!params.encodings || !params.encodings.length) params.encodings = [{}];
+          params.encodings[0].maxBitrate = 2500000;   // up to 2.5 Mbit/s
+          await transceiver.sender.setParameters(params);
+        } catch (e) { console.warn("Could not set video quality preferences:", e); }
+
         button.textContent = "Stop camera";
         button.classList.add("live");
         announce("Camera is live.");

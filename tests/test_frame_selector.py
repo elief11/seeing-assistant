@@ -34,6 +34,15 @@ def test_blur_lowers_sharpness():
     assert frame_selector.sharpness(sharp) > 10 * frame_selector.sharpness(blurry)
 
 
+def test_low_resolution_frame_is_not_called_blurry():
+    # When Wi-Fi is weak the phone sends 360x640 instead of 720x1280. Enlarging it
+    # before measuring blurred it, so every frame looked blurry. Small frames must
+    # score at least as well as the full-size frame of the same scene.
+    full = scene(1)
+    small = cv2.resize(full, (full.shape[1] // 2, full.shape[0] // 2), interpolation=cv2.INTER_AREA)
+    assert frame_selector.sharpness(small) >= frame_selector.sharpness(full)
+
+
 def test_plain_image_has_zero_sharpness():
     assert frame_selector.sharpness(GREY_WALL) == 0
 
