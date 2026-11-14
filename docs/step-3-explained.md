@@ -58,8 +58,16 @@ Laplacian kernel:   0   1   0
                     0   1   0
 ```
 
-**Cutoff:** `SHARPNESS_MIN = 50`.
-Test: sharp checkerboard = 6160, the same blurred = 4, a plain wall = 0.
+**Cutoff:** `SHARPNESS_MIN = 90`, chosen from real measurements with the phone:
+
+| Situation | Sharpness measured |
+|---|---|
+| Phone held still (room, door, wardrobe) | 100 – 165 |
+| Phone shaking | about 50 – 90 (typically 70) |
+| First starting value used | 50 → too low: 24 frames saved in 10 s while shaking, many of them blurry |
+| Final cutoff | **90**, between the two groups |
+
+Synthetic test images: sharp checkerboard = 6160, the same blurred = 4, a plain wall = 0.
 
 **Why the Laplacian, not another method?**
 
@@ -193,7 +201,10 @@ During a slow pan, each frame differs only a little from the previous one, so we
 The scene doesn't change meaningfully in a third of a second, and it saves CPU for OCR and AI.
 
 **How did you choose the cutoffs?**
-Starting values from tests with synthetic images, then tuned with real phone measurements shown live on the dashboard. All cutoffs are settings in `.env`.
+Starting values from tests with synthetic images, then tuned with real phone measurements shown live on the dashboard. Example: sharpness was 100–165 with the phone still and about 70 while shaking, so the cutoff went from 50 to 90. All cutoffs are settings in `.env`.
+
+**First real test result?**
+In about 2 minutes the selector checked 364 frames and saved 24 (93 % discarded), most of them as "same as last saved". After raising the blur cutoff to 90, blurry frames taken while shaking are skipped too.
 
 **How do you respect the privacy rules?**
 Only selected frames are stored, frames older than 30 minutes are deleted automatically, and there is no face recognition anywhere.

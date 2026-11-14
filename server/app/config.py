@@ -32,7 +32,8 @@ FRAME_RETENTION_MINUTES = int(os.getenv("FRAME_RETENTION_MINUTES", "30"))
 # 3 is enough to never miss a scene and leaves CPU for OCR and AI later.
 PROCESS_FPS = float(os.getenv("PROCESS_FPS", "3"))
 # 1. Sharp: minimum variance of the Laplacian (measured on a 640-px-wide copy).
-SHARPNESS_MIN = float(os.getenv("SHARPNESS_MIN", "50"))
+#    Measured with the phone: still = 100-165, shaking = about 50-90 -> cutoff 90.
+SHARPNESS_MIN = float(os.getenv("SHARPNESS_MIN", "90"))
 # 2. New: minimum number of different bits (out of 64) between the frame's
 #    fingerprint and the last saved frame's fingerprint.
 NOVELTY_MIN_BITS = int(os.getenv("NOVELTY_MIN_BITS", "10"))
