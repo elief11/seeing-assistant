@@ -21,6 +21,7 @@ from . import config
 
 class Embedder:
     MODEL = "MobileCLIP2-S0"
+    PRETRAINED = "dfndr2b"   # the training run these weights come from (OpenCLIP's name for it)
 
     def __init__(self, weights_path=None):
         self.weights_path = weights_path or config.BASE_DIR / "models" / "clip" / "MobileCLIP2-S0.safetensors"
@@ -43,7 +44,15 @@ class Embedder:
         import torch
         from PIL import Image  # noqa: F401  (needed by the preprocessing transforms)
 
-        model, _, preprocess = open_clip.create_model_and_transforms(self.MODEL, pretrained=str(self.weights_path))
+        # Loading the weights from a file, OpenCLIP doesn't know how this model's images must be
+        # prepared and falls back to OpenAI CLIP's normalisation. MobileCLIP2 was trained WITHOUT
+        # normalisation (mean 0, std 1): with the wrong one every image looked strange to it and all
+        # similarities were ~0.1 ("a laptop" scored the same as "a pharmacy"). So use the official settings.
+        official = open_clip.get_pretrained_cfg(self.MODEL, self.PRETRAINED)
+        model, _, preprocess = open_clip.create_model_and_transforms(
+            self.MODEL, pretrained=str(self.weights_path),
+            image_mean=official["mean"], image_std=official["std"],
+            image_interpolation=official["interpolation"], image_resize_mode=official["resize_mode"])
         model.eval()
         self._torch = torch
         self._preprocess = preprocess

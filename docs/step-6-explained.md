@@ -9,7 +9,7 @@ keep, but impossible to search well. Step 6 adds a real database and four ways t
 | **Time** | "What was written on the door I just passed?" → frames with text, last minute | SQL with an index on `taken_at` |
 | **Text read** | "Did I pass a sign saying EXIT?" | SQLite **FTS5** full-text index |
 | **Object** | "Where did I see a chair?" | SQL with an index on `objects.label` |
-| **Meaning** | "Where did I see a pharmacy?" (even if no word "pharmacy" was read) | **CLIP embeddings** + cosine similarity |
+| **Meaning** | "Where did I see a wardrobe?" (even if no word was read and YOLO has no such class) | **CLIP embeddings** + cosine similarity |
 
 ---
 
@@ -93,6 +93,27 @@ pgvector, HNSW) only pays off with hundreds of thousands of vectors.
 **Language note:** MobileCLIP's text encoder understands English. The other searches (text, objects)
 already work in all languages, and in Step 7 the assistant will rewrite French or Arabic questions as
 an English search phrase.
+
+### Lesson: the model needs its own image preparation
+
+The first test with the real weights gave **~0.1 similarity for everything**: "a laptop computer"
+scored the same as "a pharmacy". The cause: the weights were loaded from a file, so OpenCLIP didn't
+know how this model's images must be prepared and used OpenAI CLIP's colour normalisation
+(mean 0.48, std 0.27). MobileCLIP2 was trained **without normalisation** (mean 0, std 1) and with a
+different resize. Using the official settings (`open_clip.get_pretrained_cfg`) fixed it:
+
+| Query (on the real frames) | Wrong preparation | Correct preparation | Top frames contain |
+|---|---|---|---|
+| a laptop computer | 0.10 | **0.27** | laptop |
+| a keyboard | 0.10 | **0.25** | keyboard, laptop |
+| a bedroom with a bed | 0.09 | **0.24** | bed |
+| a clock on the wall | 0.08 | **0.28** (then 0.17 without a clock) | clock |
+| a wooden wardrobe | 0.06 | **0.29** | the bedroom frames (YOLO has no "wardrobe": only meaning search finds them) |
+| a busy street with cars *(never filmed)* | 0.05 | **0.09** → no result | – |
+| a pharmacy *(never filmed)* | 0.10 | **0.16** → no result | – |
+
+Real matches 0.24–0.29, things never filmed 0.09–0.16: the cutoff of **0.2** separates them.
+Speed on the laptop CPU: **0.2 s per image** (in the analysis thread), **0.09 s per search query**.
 
 **Download note:** at ~30 KB/s the 300 MB model takes hours. It downloads in the background (with
 resume); the server checks for it and **switches meaning search on by itself** when it's complete, then
