@@ -26,7 +26,9 @@ def search(db, query, embedder=None, minutes=None, limit=10, any_word=False, mea
     meaning_hits = {}
     meaning_used = embedder is not None and embedder.available()
     if meaning_used:
-        meaning_hits = {fid: sim for fid, sim in db.search_meaning(embedder.text(meaning_query or query), since).items()
+        vector = embedder.text(meaning_query or query)
+        model = getattr(embedder, "MODEL_ID", None)
+        meaning_hits = {fid: sim for fid, sim in db.search_meaning(vector, since, model=model).items()
                         if sim >= config.MEANING_MIN_SIMILARITY}
 
     frames = db.frames_by_id(set(text_hits) | set(object_hits) | set(meaning_hits))

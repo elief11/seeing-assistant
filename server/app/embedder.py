@@ -22,6 +22,9 @@ from . import config
 class Embedder:
     MODEL = "MobileCLIP2-S0"
     PRETRAINED = "dfndr2b"   # the training run these weights come from (OpenCLIP's name for it)
+    # Stored with every vector. Vectors made with the old, wrong image preparation are
+    # recognised by their different label and recomputed (they gave 12 % search precision).
+    MODEL_ID = "MobileCLIP2-S0/official-preprocessing"
 
     def __init__(self, weights_path=None):
         self.weights_path = weights_path or config.BASE_DIR / "models" / "clip" / "MobileCLIP2-S0.safetensors"

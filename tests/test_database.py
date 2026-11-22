@@ -92,6 +92,18 @@ def test_meaning_search_ranks_by_cosine_similarity(db):
     assert list(hits.values()) == [1.0, 0.6]
 
 
+def test_vectors_from_an_old_model_version_are_ignored_and_dropped(db):
+    # Found for real: vectors stored with the wrong image preparation gave 12 % precision.
+    db.add_embedding("f-room", "old-version", [1, 0, 0])
+    db.add_embedding("f-cafe-chairs", "new-version", [1, 0, 0])
+    ids = {f["id"]: f["name"] for f in db.recent(limit=10)}
+    hits = db.search_meaning(np.array([1, 0, 0], np.float32), model="new-version")
+    assert [ids[i] for i in hits] == ["f-cafe-chairs"]
+    assert "f-room" in db.frames_without_embedding(model="new-version")
+    assert db.drop_embeddings_except("new-version") == 1
+    assert db.stats()["embeddings"] == 1
+
+
 def test_frames_without_embedding(db):
     db.add_embedding("f-room", "fake", [1, 0, 0])
     assert "f-room" not in db.frames_without_embedding()

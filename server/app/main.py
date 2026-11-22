@@ -47,17 +47,18 @@ def frame_saved(name):
 def frame_analysed(name, result, image):
     db.add_analysis(name, result)
     if embedder.available():
-        db.add_embedding(name, embedder.MODEL, embedder.image(image))
+        db.add_embedding(name, embedder.MODEL_ID, embedder.image(image))
 
 
 def embed_missing_frames():
-    """When idle: give an embedding to frames saved before the CLIP model was downloaded."""
+    """When idle: give an embedding to frames saved before the CLIP model was downloaded
+    (or whose vector came from an older model version)."""
     if not embedder.available():
         return
-    for name in db.frames_without_embedding(limit=5):
+    for name in db.frames_without_embedding(limit=5, model=embedder.MODEL_ID):
         image = cv2.imread(str(config.FRAMES_DIR / f"{name}.jpg"))
         if image is not None:
-            db.add_embedding(name, embedder.MODEL, embedder.image(image))
+            db.add_embedding(name, embedder.MODEL_ID, embedder.image(image))
 
 
 stream = StreamReader(config.STREAM_URL)
@@ -80,6 +81,7 @@ def _wifi_ip():
 @asynccontextmanager
 async def lifespan(app):
     db.sync_with_folder(config.FRAMES_DIR)  # frames saved before the database existed, or files deleted by hand
+    db.drop_embeddings_except(embedder.MODEL_ID)  # vectors from an older model version get recomputed
     stream.start()   # start reading the phone's video in the background
     recorder.start()  # start picking and saving the good frames
     analysis.start()  # start reading text and finding objects in saved frames

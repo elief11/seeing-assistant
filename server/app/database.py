@@ -211,11 +211,19 @@ class MediaDB:
             rows = self._conn.execute(sql, args).fetchall()
             return [self._frame_dict(r) for r in rows]
 
-    def frames_without_embedding(self, limit=20):
+    def frames_without_embedding(self, limit=20, model=None):
+        """Frames with no vector (or none from `model`, e.g. after the model or its preparation changed)."""
+        same_model = " AND e.model = ?" if model else ""
+        args = ([model] if model else []) + [limit]
         with self._lock:
             return [r["name"] for r in self._conn.execute(
-                "SELECT name FROM frames f WHERE NOT EXISTS (SELECT 1 FROM embeddings e WHERE e.frame_id = f.id) "
-                "ORDER BY taken_at DESC LIMIT ?", (limit,))]
+                f"SELECT name FROM frames f WHERE NOT EXISTS (SELECT 1 FROM embeddings e WHERE e.frame_id = f.id{same_model}) "
+                "ORDER BY taken_at DESC LIMIT ?", args)]
+
+    def drop_embeddings_except(self, model):
+        """Delete vectors made by another model version: they can't be compared with the current ones."""
+        with self._lock, self._conn:
+            return self._conn.execute("DELETE FROM embeddings WHERE model != ?", (model,)).rowcount
 
     def search_text(self, query, since=None, limit=20, any_word=False):
         """Frames whose OCR text contains all the words of the query (word starts count: 'secour' finds 'secours').
@@ -266,7 +274,7 @@ class MediaDB:
         with self._lock:
             return {r["frame_id"]: r["conf"] for r in self._conn.execute(sql, args)}
 
-    def search_meaning(self, query_vector, since=None, limit=20):
+    def search_meaning(self, query_vector, since=None, limit=20, model=None):
         """Frames whose image embedding is closest to the query's (cosine similarity).
 
         Brute force: compare with every stored vector. With the 30-minute retention there
@@ -274,11 +282,14 @@ class MediaDB:
         (FAISS, pgvector) only pays off with hundreds of thousands of vectors.
         Returns {frame_id: similarity}.
         """
-        sql = "SELECT e.frame_id, e.vector FROM embeddings e JOIN frames f ON f.id = e.frame_id"
+        sql = "SELECT e.frame_id, e.vector FROM embeddings e JOIN frames f ON f.id = e.frame_id WHERE 1=1"
         args = []
         if since is not None:
-            sql += " WHERE f.taken_at >= ?"
+            sql += " AND f.taken_at >= ?"
             args.append(since)
+        if model is not None:  # only vectors from the same model version are comparable
+            sql += " AND e.model = ?"
+            args.append(model)
         with self._lock:
             rows = self._conn.execute(sql, args).fetchall()
         if not rows:

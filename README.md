@@ -113,4 +113,4 @@ This is a solo project: one member led and built all four areas.
 - [x] Step 6 – Multimedia database and search – see `docs/step-6-explained.md`
 - [x] Step 7 – Question answering pipeline – see `docs/step-7-explained.md`
 - [x] Step 8 – Mobile app and dashboard – see `docs/step-8-explained.md`
-- [ ] Step 9 – Proactive warnings (bonus) and test results
+- [x] Step 9 – Proactive warnings (bonus) and test results – see `docs/step-9-explained.md` and `docs/test-results.md`
