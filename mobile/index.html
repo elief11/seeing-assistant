@@ -45,17 +45,17 @@
     // ---- Language: speech recognition, spoken answers and messages ----
     const VOICE_LANG = { en: "en-US", fr: "fr-FR", ar: "ar-LB" };
     const TEXT = {
-      en: { listening: "Listening…", thinking: "Thinking…", noSpeech: "I didn't hear a question. Try again.",
+      en: { starting: "Starting camera…", listening: "Listening…", thinking: "Thinking…", noSpeech: "I didn't hear a question. Try again.",
             camera: "Camera is live.", stopped: "Camera stopped.", ask: "Ask a question", error: "Sorry, something went wrong.",
             micDenied: "The microphone is blocked. Allow it in the browser settings for this site.",
             noMic: "No microphone was found.", speechNetwork: "Speech recognition needs internet on the phone.",
             server: "The server did not answer." },
-      fr: { listening: "J'écoute…", thinking: "Je réfléchis…", noSpeech: "Je n'ai pas entendu de question. Réessayez.",
+      fr: { starting: "Démarrage de la caméra…", listening: "J'écoute…", thinking: "Je réfléchis…", noSpeech: "Je n'ai pas entendu de question. Réessayez.",
             camera: "La caméra est en direct.", stopped: "Caméra arrêtée.", ask: "Poser une question", error: "Désolé, une erreur s'est produite.",
             micDenied: "Le micro est bloqué. Autorisez-le dans les réglages du navigateur pour ce site.",
             noMic: "Aucun micro n'a été trouvé.", speechNetwork: "La reconnaissance vocale a besoin d'internet sur le téléphone.",
             server: "Le serveur n'a pas répondu." },
-      ar: { listening: "أستمع…", thinking: "أفكر…", noSpeech: "لم أسمع سؤالًا. حاول مرة أخرى.",
+      ar: { starting: "جارٍ تشغيل الكاميرا…", listening: "أستمع…", thinking: "أفكر…", noSpeech: "لم أسمع سؤالًا. حاول مرة أخرى.",
             camera: "الكاميرا تعمل.", stopped: "توقفت الكاميرا.", ask: "اطرح سؤالًا", error: "عذرًا، حدث خطأ.",
             micDenied: "الميكروفون محظور. اسمح به في إعدادات المتصفح لهذا الموقع.",
             noMic: "لم يتم العثور على ميكروفون.", speechNetwork: "التعرف على الكلام يحتاج إلى الإنترنت على الهاتف.",
@@ -189,7 +189,7 @@
 
     async function start() {
       button.disabled = true;
-      statusEl.textContent = "…";
+      announce(TEXT[lang].starting);
       try {
         // Rear camera, 720p, 15 frames per second: enough detail for reading signs.
         media = await navigator.mediaDevices.getUserMedia({
