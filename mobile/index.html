@@ -27,6 +27,7 @@
     #ask.listening { background: #2e7d32; }
     #ask:disabled { background: #555; }
     button:focus-visible { outline: 6px solid #4fc3f7; outline-offset: -6px; }
+    #install { font-size: 1.2rem; padding: 12px; border: 0; background: #333; color: #fff; }
   </style>
 </head>
 <body>
@@ -37,6 +38,7 @@
     <button type="button" data-lang="ar" lang="ar">العربية</button>
   </div>
   <p id="status" role="status" aria-live="polite">Tap the yellow button to start the camera.</p>
+  <button id="install" type="button" hidden>📲 Install as an app</button>
   <button id="ask" class="big" type="button">Ask a question</button>
   <button id="toggle" class="big" type="button">Start camera</button>
 
@@ -307,6 +309,24 @@
     // The lock is dropped when the page is hidden (another app); take it again on return.
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "visible" && pc) keepScreenOn();
+    });
+
+    // ---- "Install as an app" button ----
+    // Chrome only offers this when it considers the site installable (with our self-signed
+    // certificate it may not); the browser menu's "Add to Home screen" always works.
+    let installPrompt = null;
+    const installButton = document.getElementById("install");
+    window.addEventListener("beforeinstallprompt", e => {
+      e.preventDefault();
+      installPrompt = e;
+      installButton.hidden = false;
+    });
+    installButton.addEventListener("click", async () => {
+      if (!installPrompt) return;
+      installPrompt.prompt();
+      await installPrompt.userChoice;
+      installPrompt = null;
+      installButton.hidden = true;
     });
 
     button.addEventListener("click", () => {
