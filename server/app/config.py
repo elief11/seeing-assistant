@@ -82,10 +82,13 @@ MEANING_MIN_SIMILARITY = float(os.getenv("MEANING_MIN_SIMILARITY", "0.2"))
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 # Tried in this order; the next one is used if a model is overloaded, out of quota or retired.
 # (gemini-2.5-flash, the first choice, was already closed to new accounts on 2026-11-22.)
-GEMINI_MODELS = os.getenv("GEMINI_MODELS", "gemini-3.5-flash,gemini-3.8-flash,gemini-3.5-flash-lite").split(",")
+# Measured on the free tier, 1 image, 3 rounds: 3.1-flash-lite median 2.7 s (3/3 answered),
+# 3.5-flash-lite 4.6 s (2/3), 3.5-flash 16.9 s (2/3).
+GEMINI_MODELS = os.getenv("GEMINI_MODELS", "gemini-3.1-flash-lite,gemini-3.5-flash-lite,gemini-3.5-flash").split(",")
 ASK_MODEL_TIMEOUT_SECONDS = float(os.getenv("ASK_MODEL_TIMEOUT_SECONDS", "25"))  # per model
-ASK_MAX_IMAGES = int(os.getenv("ASK_MAX_IMAGES", "4"))        # frames sent with a question
-ASK_IMAGE_SIZE = int(os.getenv("ASK_IMAGE_SIZE", "640"))      # longest side in pixels (upload size)
+# Each image adds a lot of waiting (measured: 3 images ~25 s, 1 image ~5 s on the free tier).
+ASK_MAX_IMAGES = int(os.getenv("ASK_MAX_IMAGES", "3"))        # frames sent with a question
+ASK_IMAGE_SIZE = int(os.getenv("ASK_IMAGE_SIZE", "512"))      # longest side in pixels (upload size)
 ASK_RECENT_SECONDS = float(os.getenv("ASK_RECENT_SECONDS", "60"))  # "just passed" = the last minute
 ASK_RECENT_FRAMES = int(os.getenv("ASK_RECENT_FRAMES", "3"))
 ASK_TIMEOUT_SECONDS = float(os.getenv("ASK_TIMEOUT_SECONDS", "45"))  # whole question, all models together

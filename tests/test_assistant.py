@@ -65,6 +65,20 @@ def test_live_frame_comes_first_then_search_hits_then_recent(db):
     assert evidence[1]["name"] == "f-cafe" and evidence[2]["name"] == "f-exit"
 
 
+@pytest.mark.parametrize("question", ["What is in front of me?", "Qu'y a-t-il devant moi ?", "ماذا يوجد أمامي؟"])
+def test_question_about_now_sends_only_the_live_frame(db, question):
+    evidence = gather_evidence(db, FakeStream(scene(2)), question)
+    assert [e["why"] for e in evidence] == ["live"]
+
+
+@pytest.mark.parametrize("question", ["What did the door I just passed say?",
+                                      "Qu'est-ce qui était écrit sur la porte ?",
+                                      "ماذا كان مكتوبًا على الباب الذي مررت به؟"])
+def test_question_about_the_past_also_sends_recent_frames(db, question):
+    evidence = gather_evidence(db, FakeStream(scene(2)), question)
+    assert "recent" in [e["why"] for e in evidence]
+
+
 def test_old_live_frame_is_not_used(db):
     # Phone stopped 30 s ago: the "live" frame is stale and must not be described as "now".
     evidence = gather_evidence(db, FakeStream(scene(2), age=30), "what is in front of me?")
@@ -74,8 +88,9 @@ def test_old_live_frame_is_not_used(db):
 def test_camera_off_falls_back_to_the_last_frames_seen(db, monkeypatch):
     monkeypatch.setattr(config, "ASK_RECENT_SECONDS", 5)   # both frames are older than this
     evidence = gather_evidence(db, None, "what is in front of me?")
-    assert [e["name"] for e in evidence] == ["f-exit", "f-cafe"]
+    assert [e["name"] for e in evidence] == ["f-exit"]      # about now: only the very last frame
     assert evidence[0]["label"] == "seen 20 seconds ago" and evidence[0]["why"] == "latest"
+    assert len(gather_evidence(db, None, "what did I just see?")) == 2
 
 
 def test_number_of_images_is_capped(db, monkeypatch):
@@ -119,11 +134,26 @@ def test_already_unsure_answer_is_not_doubled():
     assert enforce_rules(text, "en", False) == text
 
 
+def test_answer_from_old_frames_says_how_long_ago():
+    # Seen with the faster model: "There is a laptop directly ahead of you" about a frame
+    # from 8 minutes ago. The user must know it may not be there now.
+    assert assistant.mention_age("A laptop is ahead.", "en", 480) == "From what I saw 8 minutes ago: A laptop is ahead."
+    assert assistant.mention_age("Un portable devant vous.", "fr", 40).startswith("D'après ce que j'ai vu il y a 40 secondes")
+    assert assistant.mention_age("حاسوب أمامك.", "ar", 300).startswith("حسب ما رأيته قبل 5 دقائق")
+    assert assistant.mention_age("حاسوب أمامك.", "ar", 40).startswith("حسب ما رأيته قبل 40 ثانية")
+
+
+def test_age_not_added_for_live_view_or_when_already_said():
+    assert assistant.mention_age("A laptop is ahead.", "en", 1) == "A laptop is ahead."
+    assert assistant.mention_age("5 minutes ago there was a laptop.", "en", 300) == "5 minutes ago there was a laptop."
+
+
 # --- the whole question ---------------------------------------------------------------
 
 def test_answer_is_returned_and_stored(db):
     r = answer_question(db, "what did the sign say?", "en", llm=FakeLLM("The sign on your left says EXIT."))
-    assert r["answer"] == "The sign on your left says EXIT." and r["confident"]
+    # The newest frame is 20 s old, so the answer says when it was seen.
+    assert r["answer"] == "From what I saw 20 seconds ago: The sign on your left says EXIT." and r["confident"]
     history = db.recent_questions()
     assert history[0]["question"] == "what did the sign say?" and history[0]["frames"]
 

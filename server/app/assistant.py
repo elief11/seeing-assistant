@@ -69,8 +69,20 @@ le la les un une des du de d l est sont était qu que qui quoi quel quelle où q
 vous nous il elle on ce cet cette ces y a dans sur sous devant derrière à au aux en et ou pour par avec
 dit écrit lu vois voit vu porte chose passé passée juste maintenant gauche droite
 ما ماذا هل في على من أمام خلف عن هذا هذه ذلك تلك التي الذي أين متى كيف أنا أنت هو هي كان كانت مكتوب كتب
-يوجد هناك الآن الباب مررت مر قرأ اقرأ أرى ترى يمين يسار
+يوجد هناك الآن الباب مررت مر قرأ اقرأ أرى ترى يمين يسار أمامي أمامك خلفي يميني يساري حولي به بها
 """.split())
+
+
+PAST_WORDS = set("""
+passed pass was were did saw seen earlier before ago previous last just
+passé passée était étaient vu vue avant tout précédent dernier dernière
+مررت مر كان كانت رأيت رأيتُ سابق قبل قليل
+""".split())
+
+
+def is_about_now(question):
+    """'What is in front of me?' -> True. 'What did the door I just passed say?' -> False."""
+    return not (set(re.findall(r"\w+", question.lower())) & PAST_WORDS)
 
 
 def keywords(question):
@@ -90,12 +102,17 @@ def gather_evidence(db, stream, question, embedder=None, now=None):
     """
     now = now or time.time()
     items = []
+    words = keywords(question)
     if stream is not None:
         frame, taken_at = stream.latest()
         if frame is not None and now - taken_at < 5:
-            items.append({"name": None, "label": "LIVE camera view, right now", "image": frame,
-                          "analysis": None, "why": "live"})
-    words = keywords(question)
+            live = {"name": None, "label": "LIVE camera view, right now", "image": frame,
+                    "analysis": None, "why": "live", "age": now - taken_at}
+            # Measured: Gemini took ~25 s with 3 images and ~5 s with 1. A question about
+            # now, with nothing specific to look up, only needs the live view.
+            if is_about_now(question) and not words:
+                return [live]
+            items.append(live)
     if words or (embedder is not None and embedder.available()):
         hits = search(db, " ".join(words), embedder=embedder, limit=config.ASK_MAX_IMAGES,
                       any_word=True, meaning_query=question)["results"]
@@ -105,7 +122,8 @@ def gather_evidence(db, stream, question, embedder=None, now=None):
     if not items:
         # Camera off and nothing in the last minute: use the last frames ever seen, with their
         # age, so the answer can say "a few minutes ago I saw..." instead of "nothing seen".
-        items += [_saved_frame(f, now, "latest") for f in db.recent(limit=2)]
+        about_now = is_about_now(question) and not words
+        items += [_saved_frame(f, now, "latest") for f in db.recent(limit=1 if about_now else 2)]
 
     chosen, seen = [], set()
     for item in items:
@@ -120,7 +138,7 @@ def gather_evidence(db, stream, question, embedder=None, now=None):
 
 
 def _saved_frame(frame, now, why):
-    return {"name": frame["name"], "label": f"seen {_ago(now - frame['time'])} ago",
+    return {"name": frame["name"], "label": f"seen {_ago(now - frame['time'])} ago", "age": now - frame["time"],
             "image": cv2.imread(str(config.FRAMES_DIR / f"{frame['name']}.jpg")),
             "analysis": frame.get("analysis"), "why": why}
 
@@ -235,6 +253,29 @@ NEGATIONS = {"en": r"\b(not|no|never|cannot|can't|can’t|unable|don't|isn't)\b|
              "ar": r"(^|\s)(لا|ليس|لست|لن|غير|لم)(\s|$)"}
 NOT_SURE_MARKERS = {"en": "not sure", "fr": "pas sûr", "ar": "متأكد"}
 
+# Rule 3: if the answer only comes from older frames, the user must know it's not "now".
+SEEN_AGO = {"en": "From what I saw {ago} ago: ", "fr": "D'après ce que j'ai vu il y a {ago} : ",
+            "ar": "حسب ما رأيته قبل {ago}: "}
+AGO_UNITS = {"en": ("seconds", "minutes"), "fr": ("secondes", "minutes"), "ar": ("ثانية", "دقيقة")}
+# Arabic counting: 3-10 takes the plural (5 دقائق), 11 and more the singular (40 ثانية).
+AR_PLURAL = {"ثانية": "ثوانٍ", "دقيقة": "دقائق"}
+TIME_MARKERS = {"en": r"\bago\b|\bearlier\b", "fr": r"il y a|tout à l'heure|plus tôt", "ar": r"منذ|قبل"}
+OLD_EVIDENCE_SECONDS = 15
+
+
+def mention_age(answer, lang, age_seconds):
+    """Prefix 'From what I saw 8 minutes ago:' unless the evidence is fresh or the AI already said when."""
+    if age_seconds is None or age_seconds < OLD_EVIDENCE_SECONDS:
+        return answer
+    if re.search(TIME_MARKERS[lang], answer, re.IGNORECASE):
+        return answer
+    seconds, minutes = AGO_UNITS[lang]
+    age = int(age_seconds)
+    count, unit = (age, seconds) if age < 60 else (age // 60, minutes)
+    if lang == "ar" and 3 <= count <= 10:
+        unit = AR_PLURAL[unit]
+    return SEEN_AGO[lang].format(ago=f"{count} {unit}") + answer
+
 
 def enforce_rules(answer, lang, confident):
     """Project rules, checked in code so they hold even if the AI slips.
@@ -260,6 +301,7 @@ def answer_question(db, question, lang="en", stream=None, embedder=None, llm=Non
     lang = lang if lang in LANG_NAMES else "en"
     llm = llm or GeminiClient()
     evidence = gather_evidence(db, stream, question, embedder)
+    evidence_done = time.time()
     error = None
     if not evidence:
         answer, confident = NOTHING_SEEN[lang], False
@@ -270,14 +312,18 @@ def answer_question(db, question, lang="en", stream=None, embedder=None, llm=Non
             reply = llm.generate(SYSTEM_PROMPT.format(language=LANG_NAMES[lang]),
                                  build_parts(evidence, question, lang))
             answer, confident = reply["answer"], reply["confident"]
+            answer = mention_age(answer, lang, min(e["age"] for e in evidence))
         except (httpx.HTTPError, KeyError, IndexError, ValueError) as exc:
             answer, confident, error = UNAVAILABLE[lang], False, _describe_error(exc)
     answer = enforce_rules(answer, lang, confident)
     latency_ms = round((time.time() - started) * 1000)
+    timing = {"evidence_ms": round((evidence_done - started) * 1000),
+              "ai_ms": round((time.time() - evidence_done) * 1000),
+              "model": getattr(llm, "model", None)}
     frames = [{"name": e["name"], "label": e["label"], "why": e["why"]} for e in evidence]
     db.add_question(question, answer, lang, confident, [f["name"] or "live" for f in frames], latency_ms)
     return {"question": question, "language": lang, "answer": answer, "confident": confident,
-            "frames": frames, "latency_ms": latency_ms, "error": error}
+            "frames": frames, "latency_ms": latency_ms, "timing": timing, "error": error}
 
 
 def _describe_error(exc):

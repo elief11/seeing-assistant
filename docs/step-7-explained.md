@@ -97,8 +97,26 @@ Called with plain **HTTPS (httpx)**, no extra SDK to install. The key lives only
    (retired, quota, overloaded, timeout → next; wrong key or bad request → stop, retrying won't help).
 3. **"Thinking"**: Gemini 3 models reason before answering by default. `thinkingLevel: low` brought the
    thinking tokens from 138 to 0 for a simple reply ("minimal" is refused by these models).
-4. **Speed**: answers took **15–18 s**. A one-word test request also took ~15 s, so most of this is the
-   free tier's queue, not our code. A paid tier, or fewer/smaller images, would be faster.
+4. **Speed**: the first answers took **15–18 s**. We measured where the time went:
+
+   | Measurement | Time |
+   |---|---|
+   | Finding the frames (our server) | 0.02 s: negligible |
+   | Gemini 3.5 Flash, 3 images | 24.7 s |
+   | Gemini 3.5 Flash, 1 image | 5.9 s (but 13–20 s at other moments) |
+   | 3 rounds, 1 image: 3.5 Flash / 3.5 Flash-Lite / **3.1 Flash-Lite** | median 16.9 s / 4.6 s / **2.7 s** (2/3, 2/3, **3/3** answered) |
+
+   Changes: questions **about now** ("what is in front of me?", no past-tense words like *passed, was,
+   était, مررت*) send **only the live frame**; at most 3 images of 512 px; **Gemini 3.1 Flash-Lite**
+   first in the model list. Result: **about 3 s** per answer instead of 15–18 s.
+5. **The faster model forgot to say "how long ago"**: it answered "a laptop is directly ahead of you"
+   about a frame from 8 minutes ago (camera off), which could make a blind user think it is there now.
+   → A third rule in code: when every frame used is older than 15 s and the answer doesn't mention
+   the time, the server adds *"From what I saw 8 minutes ago: …"* / *"D'après ce que j'ai vu il y a… :"*
+   / *"حسب ما رأيته قبل 8 دقائق:"* (with correct Arabic counting: 3–10 دقائق, 11+ دقيقة).
+6. **Arabic answers were not spoken on the phone**: the page asked for a voice named `ar-LB`, the phone's
+   Arabic voice has another code (e.g. `ar-SA`), and the browser stayed silent. The page now picks any
+   installed voice of the language, and if there is none it says so on screen and how to install one.
 
 ---
 
@@ -110,6 +128,7 @@ An AI can slip, so the two most important project rules are also checked by the 
 |---|---|---|
 | Never say something is "safe" | A sentence with *safe / all clear / sans danger / en sécurité / آمن / بأمان* **without a negation** (*not, can't, ne…pas, لا, ليس…*) is replaced by: *"I can't tell whether it is safe; please rely on your cane or guide dog."* | EN, FR, AR + "I can't tell if it's safe" is kept |
 | Say "I'm not sure" when unsure | If `confident` is false and the answer doesn't already say so, it starts with *"I'm not sure." / "Je ne suis pas sûr." / "لست متأكدًا."* | EN, FR, AR, no doubling |
+| Never present old information as "now" | If all frames used are older than 15 s and the answer gives no time, it starts with *"From what I saw 8 minutes ago:"* (EN/FR/AR) | EN, FR, AR, not added for the live view |
 
 Also honest by construction:
 
@@ -184,8 +203,11 @@ It sees images, speaks our three languages, and has a free tier. Called over pla
 **What happens if Gemini is down?**
 The client tries the next model in its list; if none answers in 45 s, the user hears an honest "I can't reach the answering service".
 
-**Why is it slow?**
-15–18 s on the free tier; a one-word request alone took ~15 s, so it's mostly the provider's queue. A paid tier or fewer images would be faster.
+**How fast is it, and how did you make it faster?**
+About 3 s. It started at 15–18 s; measurements showed our server takes 0.02 s and the rest is Gemini, which grows with the number of images. Questions about "now" send only the live frame, images are 512 px, and the fastest reliable model (3.1 Flash-Lite, median 2.7 s) is tried first.
+
+**What if the camera is off?**
+It uses the last frames it saw and says so: "From what I saw 8 minutes ago: …", so old information is never presented as current.
 
 **Is the user's privacy respected?**
 Only the few relevant frames are sent with a question, never the video. No face recognition; the AI is told never to identify people. Speech recognition goes through Google or Apple. Frames are deleted after 30 minutes; the key stays out of Git.
