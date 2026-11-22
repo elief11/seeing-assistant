@@ -27,7 +27,8 @@
     #ask.listening { background: #2e7d32; }
     #ask:disabled { background: #555; }
     button:focus-visible { outline: 6px solid #4fc3f7; outline-offset: -6px; }
-    #install { font-size: 1.2rem; padding: 12px; border: 0; background: #333; color: #fff; }
+    #install, #warnToggle { font-size: 1.2rem; padding: 12px; border: 0; background: #333; color: #fff; }
+    #warnToggle[aria-pressed="false"] { color: #aaa; }
   </style>
 </head>
 <body>
@@ -39,6 +40,7 @@
   </div>
   <p id="status" role="status" aria-live="polite">Tap the yellow button to start the camera.</p>
   <button id="install" type="button" hidden>📲 Install as an app</button>
+  <button id="warnToggle" type="button" aria-pressed="true">🔔 Warnings: on</button>
   <button id="ask" class="big" type="button">Ask a question</button>
   <button id="toggle" class="big" type="button">Start camera</button>
 
@@ -53,21 +55,21 @@
     // ---- Language: speech recognition, spoken answers and messages ----
     const VOICE_LANG = { en: "en-US", fr: "fr-FR", ar: "ar-LB" };
     const TEXT = {
-      en: { startBtn: "Start camera", stopBtn: "Stop camera", reconnecting: "Connection lost, reconnecting…",
+      en: { warnOn: "🔔 Warnings: on", warnOff: "🔕 Warnings: off", startBtn: "Start camera", stopBtn: "Stop camera", reconnecting: "Connection lost, reconnecting…",
             lost: "The connection to the server is lost. Tap the yellow button to try again.",
             starting: "Starting camera…", listening: "Listening…", thinking: "Thinking…", noSpeech: "I didn't hear a question. Try again.",
             camera: "Camera is live.", stopped: "Camera stopped.", ask: "Ask a question", error: "Sorry, something went wrong.",
             micDenied: "The microphone is blocked. Allow it in the browser settings for this site.",
             noMic: "No microphone was found.", speechNetwork: "Speech recognition needs internet on the phone.",
             server: "The server did not answer." },
-      fr: { startBtn: "Démarrer la caméra", stopBtn: "Arrêter la caméra", reconnecting: "Connexion perdue, reconnexion…",
+      fr: { warnOn: "🔔 Alertes : activées", warnOff: "🔕 Alertes : désactivées", startBtn: "Démarrer la caméra", stopBtn: "Arrêter la caméra", reconnecting: "Connexion perdue, reconnexion…",
             lost: "La connexion au serveur est perdue. Touchez le bouton jaune pour réessayer.",
             starting: "Démarrage de la caméra…", listening: "J'écoute…", thinking: "Je réfléchis…", noSpeech: "Je n'ai pas entendu de question. Réessayez.",
             camera: "La caméra est en direct.", stopped: "Caméra arrêtée.", ask: "Poser une question", error: "Désolé, une erreur s'est produite.",
             micDenied: "Le micro est bloqué. Autorisez-le dans les réglages du navigateur pour ce site.",
             noMic: "Aucun micro n'a été trouvé.", speechNetwork: "La reconnaissance vocale a besoin d'internet sur le téléphone.",
             server: "Le serveur n'a pas répondu." },
-      ar: { startBtn: "تشغيل الكاميرا", stopBtn: "إيقاف الكاميرا", reconnecting: "انقطع الاتصال، جارٍ إعادة الاتصال…",
+      ar: { warnOn: "🔔 التنبيهات: مفعّلة", warnOff: "🔕 التنبيهات: متوقفة", startBtn: "تشغيل الكاميرا", stopBtn: "إيقاف الكاميرا", reconnecting: "انقطع الاتصال، جارٍ إعادة الاتصال…",
             lost: "انقطع الاتصال بالخادم. اضغط على الزر الأصفر للمحاولة مرة أخرى.",
             starting: "جارٍ تشغيل الكاميرا…", listening: "أستمع…", thinking: "أفكر…", noSpeech: "لم أسمع سؤالًا. حاول مرة أخرى.",
             camera: "الكاميرا تعمل.", stopped: "توقفت الكاميرا.", ask: "اطرح سؤالًا", error: "عذرًا، حدث خطأ.",
@@ -80,6 +82,9 @@
                             "audio-capture": "noMic", "network": "speechNetwork" };
     let lang = "en";
     try { lang = localStorage.getItem("lang") || "en"; } catch (e) { /* storage blocked: keep English */ }
+    const warnToggle = document.getElementById("warnToggle");
+    let warningsOn = true;
+    try { warningsOn = localStorage.getItem("warnings") !== "off"; } catch (e) { /* keep on */ }
 
     function setLang(l) {
       lang = l;
@@ -89,6 +94,7 @@
       askButton.lang = l;
       button.textContent = pc ? TEXT[l].stopBtn : TEXT[l].startBtn;
       button.lang = l;
+      warnToggle.textContent = warningsOn ? TEXT[l].warnOn : TEXT[l].warnOff;
       document.documentElement.lang = l;   // screen readers (TalkBack) pick the right pronunciation
       statusEl.dir = l === "ar" ? "rtl" : "ltr";
     }
@@ -310,6 +316,37 @@
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "visible" && pc) keepScreenOn();
     });
+
+    // ---- Warnings without being asked (Step 9) ----
+    // While the camera is live, ask the server every 1.5 s for new warnings
+    // ("Careful: closed door ahead") and speak them at once, with a strong vibration.
+    let lastWarningId = null;   // null = not synced yet: don't read out old warnings
+    async function pollWarnings() {
+      if (!pc || !warningsOn) return;
+      try {
+        const list = await (await fetch(`/api/warnings?after=${lastWarningId || 0}`)).json();
+        if (lastWarningId === null) {          // first poll: skip warnings from before the camera started
+          lastWarningId = list.length ? list[list.length - 1].id : 0;
+          return;
+        }
+        for (const w of list) {
+          lastWarningId = w.id;
+          navigator.vibrate && navigator.vibrate([250, 100, 250]);
+          announce(w.messages[lang] || w.messages.en);   // interrupts other speech: warnings are urgent
+        }
+      } catch (e) { /* network hiccup: the next poll will catch up */ }
+    }
+    setInterval(pollWarnings, 1500);
+
+    function setWarnings(on) {
+      warningsOn = on;
+      try { localStorage.setItem("warnings", on ? "on" : "off"); } catch (e) { /* not essential */ }
+      warnToggle.setAttribute("aria-pressed", on);
+      warnToggle.textContent = on ? TEXT[lang].warnOn : TEXT[lang].warnOff;
+      lastWarningId = null;
+    }
+    warnToggle.addEventListener("click", () => { setWarnings(!warningsOn); announce(warnToggle.textContent.slice(2)); });
+    setWarnings(warningsOn);
 
     // ---- "Install as an app" button ----
     // Chrome only offers this when it considers the site installable (with our self-signed

@@ -18,6 +18,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from . import config
+from .alerts import WarningWatcher
 from .analyzer import AnalysisWorker
 from .assistant import GeminiClient, answer_question
 from .database import MediaDB
@@ -63,6 +64,7 @@ stream = StreamReader(config.STREAM_URL)
 analysis = AnalysisWorker(config.FRAMES_DIR, on_analysed=frame_analysed, idle_task=embed_missing_frames)
 recorder = Recorder(stream, config.FRAMES_DIR, config.FRAME_RETENTION_MINUTES, config.PROCESS_FPS,
                     enhance=config.ENHANCE, on_saved=frame_saved, on_deleted=db.delete_frame)
+watcher = WarningWatcher(stream, embedder=embedder)
 
 
 def _wifi_ip():
@@ -81,12 +83,15 @@ async def lifespan(app):
     stream.start()   # start reading the phone's video in the background
     recorder.start()  # start picking and saving the good frames
     analysis.start()  # start reading text and finding objects in saved frames
+    if config.WARN_ENABLED:
+        watcher.start()  # warnings without being asked (closed door, close obstacle)
     # Uvicorn prints "https://0.0.0.0:8000", which a browser can't open. Print the real links.
     print("\n" + "=" * 60)
     print("  Laptop dashboard : https://localhost:8000")
     print(f"  Phone            : https://{_wifi_ip()}:8000/mobile/")
     print("=" * 60 + "\n", flush=True)
     yield
+    watcher.stop()
     analysis.stop()
     recorder.stop()
     stream.stop()
@@ -111,6 +116,7 @@ def health():
         "database": {**db.stats(), "meaning_search": embedder.available(),
                      "meaning_model_percent": embedder.download_percent()},
         "assistant": {"model": llm.model, "api_key_set": llm.available()},
+        "warnings": watcher.status(),
         "cutoffs": {
             "brightness": [config.BRIGHTNESS_MIN, config.BRIGHTNESS_MAX],
             "sharpness": config.SHARPNESS_MIN,
@@ -159,6 +165,12 @@ class Question(BaseModel):
 def ask(q: Question):
     """The phone sends the spoken question (as text); the answer comes back to be read aloud."""
     return answer_question(db, q.question.strip(), q.language, stream=stream, embedder=embedder, llm=llm)
+
+
+@app.get("/api/warnings")
+def new_warnings(after: int = 0):
+    """Warnings with an id greater than `after` (the phone asks every 1.5 s and speaks new ones)."""
+    return watcher.recent(after)
 
 
 @app.get("/api/questions")

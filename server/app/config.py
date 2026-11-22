@@ -93,5 +93,12 @@ ASK_RECENT_SECONDS = float(os.getenv("ASK_RECENT_SECONDS", "60"))  # "just passe
 ASK_RECENT_FRAMES = int(os.getenv("ASK_RECENT_FRAMES", "3"))
 ASK_TIMEOUT_SECONDS = float(os.getenv("ASK_TIMEOUT_SECONDS", "45"))  # whole question, all models together
 
+# --- Warnings without being asked (Step 9, bonus) -----------------------------------
+WARN_ENABLED = os.getenv("WARN_ENABLED", "1") == "1"
+WARN_INTERVAL_SECONDS = float(os.getenv("WARN_INTERVAL_SECONDS", "1.0"))   # one check per second
+WARN_COOLDOWN_SECONDS = float(os.getenv("WARN_COOLDOWN_SECONDS", "15"))    # don't repeat a warning sooner
+WARN_MIN_AREA = float(os.getenv("WARN_MIN_AREA", "0.15"))                  # obstacle box >= 15 % of the frame = close
+WARN_DOOR_MIN_PROBABILITY = float(os.getenv("WARN_DOOR_MIN_PROBABILITY", "0.5"))
+
 # Languages the assistant must support (at least two).
 LANGUAGES = os.getenv("LANGUAGES", "en,fr,ar").split(",")

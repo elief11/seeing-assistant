@@ -72,6 +72,7 @@
     <span class="pill"><span id="d-db" class="dot"></span><span id="t-db">Database: –</span></span>
     <span class="pill"><span id="d-ai" class="dot"></span><span id="t-ai">Assistant: –</span></span>
     <span class="pill"><span id="d-clip" class="dot"></span><span id="t-clip">Meaning search: –</span></span>
+    <span class="pill"><span id="d-warn" class="dot"></span><span id="t-warn">Warnings: –</span></span>
   </div>
 
   <div class="grid">
@@ -98,6 +99,8 @@
       <p id="askInfo" class="muted">The phone asks by voice; this box is for testing from the laptop.</p>
       <h2>Questions &amp; answers (newest first)</h2>
       <div id="history"><p class="muted">No question yet.</p></div>
+      <h2 style="margin-top: 16px">Warnings given without being asked</h2>
+      <div id="warnings"><p class="muted">No warning yet.</p></div>
     </div>
   </div>
 
@@ -194,6 +197,13 @@
       light("d-ai", h.assistant.api_key_set);
       set("t-ai", h.assistant.api_key_set ? `Assistant: ${h.assistant.model}` : "Assistant: no API key in .env");
 
+      const w = h.warnings;
+      const check = w.last_check || {};
+      light("d-warn", !w.enabled ? false : check.error ? false : true);
+      set("t-warn", !w.enabled ? "Warnings: off" : check.error ? "Warnings: ⚠️ " + check.error
+        : `Warnings: ${w.count} given` + (check.door_probability != null ? ` · door ${Math.round(check.door_probability * 100)} %` : ""));
+      if (w.count !== lastWarningCount) { lastWarningCount = w.count; refreshWarnings(); }
+
       showSelector(h.selector, h.cutoffs);
       if (h.database.frames !== lastFrameCount || a.analysed !== lastAnalysed) {
         lastFrameCount = h.database.frames;
@@ -202,7 +212,14 @@
       }
       refreshHistory();
     }
-    let lastFrameCount = -1, lastAnalysed = -1;
+    let lastFrameCount = -1, lastAnalysed = -1, lastWarningCount = -1;
+
+    async function refreshWarnings() {
+      const list = (await (await fetch("/api/warnings")).json()).reverse();
+      $("warnings").innerHTML = list.length ? list.slice(0, 10).map(w =>
+        `<div class="qa">⚠️ ${esc(w.messages.en)} <span class="meta">${clock(w.time)}</span></div>`).join("")
+        : '<p class="muted">No warning yet.</p>';
+    }
 
     // ---- Frame selector: scores of the latest checked frame ----
     function showSelector(sel, c) {
