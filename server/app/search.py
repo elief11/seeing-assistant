@@ -16,15 +16,17 @@ import time
 from . import config
 
 
-def search(db, query, embedder=None, minutes=None, limit=10):
+def search(db, query, embedder=None, minutes=None, limit=10, any_word=False, meaning_query=None):
+    """any_word: a frame matches if its text contains ANY query word (for spoken-question keywords).
+    meaning_query: sentence for the CLIP search, if different from query (e.g. the whole question)."""
     since = time.time() - minutes * 60 if minutes else None
-    text_hits = db.search_text(query, since)
+    text_hits = db.search_text(query, since, any_word=any_word)
     object_hits = db.search_objects(query, since)
 
     meaning_hits = {}
     meaning_used = embedder is not None and embedder.available()
     if meaning_used:
-        meaning_hits = {fid: sim for fid, sim in db.search_meaning(embedder.text(query), since).items()
+        meaning_hits = {fid: sim for fid, sim in db.search_meaning(embedder.text(meaning_query or query), since).items()
                         if sim >= config.MEANING_MIN_SIMILARITY}
 
     frames = db.frames_by_id(set(text_hits) | set(object_hits) | set(meaning_hits))

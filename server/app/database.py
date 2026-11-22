@@ -65,6 +65,20 @@ CREATE TABLE IF NOT EXISTS embeddings (
     model    TEXT NOT NULL,
     vector   BLOB NOT NULL                       -- float32 values, length 1 (normalised)
 );
+
+-- Step 7: every question asked and the answer given (shown on the dashboard).
+-- frames are stored by name, not as foreign keys: the history stays readable
+-- after the 30-minute cleanup has deleted the frames themselves.
+CREATE TABLE IF NOT EXISTS questions (
+    id          INTEGER PRIMARY KEY,
+    asked_at    REAL NOT NULL,
+    language    TEXT,
+    question    TEXT NOT NULL,
+    answer      TEXT NOT NULL,
+    confident   INTEGER NOT NULL,            -- 0 = the assistant said it isn't sure
+    frames      TEXT,                        -- JSON list of frame names shown to the AI
+    latency_ms  INTEGER
+);
 """
 
 QUALITY_FIELDS = ("sharpness", "brightness", "contrast", "edge_density", "novelty_bits", "dhash")
@@ -122,6 +136,19 @@ class MediaDB:
             if frame_id is not None:
                 self._conn.execute("INSERT OR REPLACE INTO embeddings VALUES (?, ?, ?)",
                                    (frame_id, model, np.asarray(vector, np.float32).tobytes()))
+
+    def add_question(self, question, answer, language, confident, frames, latency_ms):
+        with self._lock, self._conn:
+            self._conn.execute(
+                "INSERT INTO questions (asked_at, language, question, answer, confident, frames, latency_ms) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (time.time(), language, question, answer, int(confident), json.dumps(frames), latency_ms))
+
+    def recent_questions(self, limit=20):
+        with self._lock:
+            rows = self._conn.execute("SELECT * FROM questions ORDER BY asked_at DESC LIMIT ?", (limit,)).fetchall()
+        return [{**dict(r), "confident": bool(r["confident"]), "frames": json.loads(r["frames"] or "[]")}
+                for r in rows]
 
     def delete_frame(self, name):
         with self._lock, self._conn:
@@ -190,16 +217,18 @@ class MediaDB:
                 "SELECT name FROM frames f WHERE NOT EXISTS (SELECT 1 FROM embeddings e WHERE e.frame_id = f.id) "
                 "ORDER BY taken_at DESC LIMIT ?", (limit,))]
 
-    def search_text(self, query, since=None, limit=20):
+    def search_text(self, query, since=None, limit=20, any_word=False):
         """Frames whose OCR text contains all the words of the query (word starts count: 'secour' finds 'secours').
 
+        any_word=True: at least one of the words is enough (used for the keywords of a spoken question).
         Returns {frame_id: score 0..1}. Ranking uses FTS5's bm25 (rarer words and
         shorter texts rank higher).
         """
         words = re.findall(r"\w+", query)
         if not words:
             return {}
-        match = " ".join(f'"{w}"*' for w in words)   # quoted: the user's words can't break the query syntax
+        # Quoted: the user's words can't break the query syntax.
+        match = (" OR " if any_word else " ").join(f'"{w}"*' for w in words)
         # Two steps, because SQLite only allows bm25() in a plain query on the FTS table
         # (inside a join or GROUP BY it refuses): rank the matching texts, then filter by time.
         with self._lock:

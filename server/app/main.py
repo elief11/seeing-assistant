@@ -14,8 +14,11 @@ from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
+from pydantic import BaseModel
+
 from . import config
 from .analyzer import AnalysisWorker
+from .assistant import GeminiClient, answer_question
 from .database import MediaDB
 from .embedder import Embedder
 from .recorder import Recorder
@@ -25,6 +28,7 @@ from .stream import StreamReader
 STARTED_AT = time.time()
 db = MediaDB(config.DB_PATH)
 embedder = Embedder()
+llm = GeminiClient()
 
 
 # How a frame flows into the database (Step 6):
@@ -102,6 +106,7 @@ def health():
         "selector": recorder.status(),
         "analysis": analysis.status(),
         "database": {**db.stats(), "meaning_search": embedder.available()},
+        "assistant": {"model": llm.model, "api_key_set": llm.available()},
         "cutoffs": {
             "brightness": [config.BRIGHTNESS_MIN, config.BRIGHTNESS_MAX],
             "sharpness": config.SHARPNESS_MIN,
@@ -139,6 +144,23 @@ def recent_frames(limit: int = 12, minutes: float | None = None, has_text: bool 
 def search_frames(q: str, minutes: float | None = None, limit: int = 10):
     """Search by text read, object found and meaning, e.g. /api/search?q=pharmacy&minutes=5."""
     return search(db, q, embedder=embedder, minutes=minutes, limit=limit)
+
+
+class Question(BaseModel):
+    question: str
+    language: str = "en"   # "en", "fr" or "ar"
+
+
+@app.post("/api/ask")
+def ask(q: Question):
+    """The phone sends the spoken question (as text); the answer comes back to be read aloud."""
+    return answer_question(db, q.question.strip(), q.language, stream=stream, embedder=embedder, llm=llm)
+
+
+@app.get("/api/questions")
+def past_questions(limit: int = 20):
+    """Past questions and answers, newest first (dashboard history)."""
+    return db.recent_questions(limit)
 
 
 # --- WebRTC signaling -------------------------------------------------------------

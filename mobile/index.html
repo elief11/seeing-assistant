@@ -10,35 +10,126 @@
     html, body { margin: 0; height: 100%; background: #111; color: #fff; font-family: system-ui, sans-serif; }
     body { display: flex; flex-direction: column; }
     video { width: 100%; flex: 1; min-height: 0; object-fit: cover; background: #000; }
-    #toggle {
-      flex: 0 0 40vh; border: 0; font-size: 2.2rem; font-weight: 700;
-      background: #ffd400; color: #000;
-    }
+    #langs { display: flex; }
+    #langs button { flex: 1; font-size: 1.3rem; padding: 14px 0; border: 0; background: #333; color: #fff; }
+    #langs button[aria-pressed="true"] { background: #fff; color: #000; font-weight: 700; }
+    #status { padding: 10px 16px; font-size: 1.2rem; text-align: center; margin: 0; min-height: 3em; }
+    .big { border: 0; font-size: 2.1rem; font-weight: 700; }
+    #toggle { flex: 0 0 22vh; background: #ffd400; color: #000; }
     #toggle.live { background: #d32f2f; color: #fff; }
-    #toggle:focus-visible { outline: 6px solid #4fc3f7; outline-offset: -6px; }
-    #status { padding: 12px 16px; font-size: 1.2rem; text-align: center; }
+    #ask { flex: 0 0 26vh; background: #1565c0; color: #fff; }
+    #ask.listening { background: #2e7d32; }
+    #ask:disabled { background: #555; }
+    button:focus-visible { outline: 6px solid #4fc3f7; outline-offset: -6px; }
   </style>
 </head>
 <body>
   <video id="preview" autoplay playsinline muted aria-hidden="true"></video>
+  <div id="langs" role="group" aria-label="Language">
+    <button type="button" data-lang="en" lang="en">English</button>
+    <button type="button" data-lang="fr" lang="fr">Français</button>
+    <button type="button" data-lang="ar" lang="ar">العربية</button>
+  </div>
   <p id="status" role="status" aria-live="polite">Tap the yellow button to start the camera.</p>
-  <button id="toggle" type="button">Start camera</button>
+  <button id="ask" class="big" type="button">Ask a question</button>
+  <button id="toggle" class="big" type="button">Start camera</button>
 
   <script>
     const button = document.getElementById("toggle");
+    const askButton = document.getElementById("ask");
     const statusEl = document.getElementById("status");
     const preview = document.getElementById("preview");
     let pc = null;       // the WebRTC connection
     let media = null;    // the camera stream
 
-    // Show the message on screen and say it aloud (screen readers also read #status).
+    // ---- Language: speech recognition, spoken answers and messages ----
+    const VOICE_LANG = { en: "en-US", fr: "fr-FR", ar: "ar-LB" };
+    const TEXT = {
+      en: { listening: "Listening…", thinking: "Thinking…", noSpeech: "I didn't hear a question. Try again.",
+            camera: "Camera is live.", stopped: "Camera stopped.", ask: "Ask a question", error: "Sorry, something went wrong." },
+      fr: { listening: "J'écoute…", thinking: "Je réfléchis…", noSpeech: "Je n'ai pas entendu de question. Réessayez.",
+            camera: "La caméra est en direct.", stopped: "Caméra arrêtée.", ask: "Poser une question", error: "Désolé, une erreur s'est produite." },
+      ar: { listening: "أستمع…", thinking: "أفكر…", noSpeech: "لم أسمع سؤالًا. حاول مرة أخرى.",
+            camera: "الكاميرا تعمل.", stopped: "توقفت الكاميرا.", ask: "اطرح سؤالًا", error: "عذرًا، حدث خطأ." },
+    };
+    let lang = "en";
+    try { lang = localStorage.getItem("lang") || "en"; } catch (e) { /* storage blocked: keep English */ }
+
+    function setLang(l) {
+      lang = l;
+      try { localStorage.setItem("lang", l); } catch (e) { /* not essential */ }
+      document.querySelectorAll("#langs button").forEach(b => b.setAttribute("aria-pressed", b.dataset.lang === l));
+      askButton.textContent = TEXT[l].ask;
+      askButton.lang = l;
+      statusEl.dir = l === "ar" ? "rtl" : "ltr";
+    }
+    document.querySelectorAll("#langs button").forEach(b => b.addEventListener("click", () => setLang(b.dataset.lang)));
+    setLang(lang);
+
+    // Show the message on screen and say it aloud in the chosen language (screen readers also read #status).
     function announce(text) {
       statusEl.textContent = text;
       if ("speechSynthesis" in window) {
         speechSynthesis.cancel();
-        speechSynthesis.speak(new SpeechSynthesisUtterance(text));
+        const u = new SpeechSynthesisUtterance(text);
+        u.lang = VOICE_LANG[lang];
+        speechSynthesis.speak(u);
       }
     }
+
+    // ---- Asking: speech → text → server → answer read aloud ----
+    const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+    function listen() {
+      return new Promise((resolve, reject) => {
+        if (!Recognition) {   // browser without speech recognition: type the question instead
+          resolve(window.prompt("Question:") || "");
+          return;
+        }
+        const rec = new Recognition();
+        rec.lang = VOICE_LANG[lang];
+        rec.interimResults = false;
+        rec.maxAlternatives = 1;
+        rec.onresult = e => resolve(e.results[0][0].transcript);
+        rec.onerror = e => (e.error === "no-speech" ? resolve("") : reject(new Error(e.error)));
+        rec.onend = () => resolve("");   // ended without a result
+        rec.start();
+      });
+    }
+
+    async function ask() {
+      askButton.disabled = true;
+      speechSynthesis && speechSynthesis.cancel();
+      try {
+        // No spoken "listening" here: the microphone would hear it. A vibration and the screen tell instead.
+        navigator.vibrate && navigator.vibrate(80);
+        askButton.classList.add("listening");
+        statusEl.textContent = TEXT[lang].listening;
+        const question = (await listen()).trim();
+        askButton.classList.remove("listening");
+        if (!question) { announce(TEXT[lang].noSpeech); return; }
+
+        statusEl.textContent = `“${question}” — ${TEXT[lang].thinking}`;
+        navigator.vibrate && navigator.vibrate([60, 80, 60]);
+        const r = await fetch("/api/ask", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ question, language: lang }),
+        });
+        if (!r.ok) throw new Error("server answered " + r.status);
+        const result = await r.json();
+        announce(result.answer);
+      } catch (err) {
+        console.error(err);
+        announce(TEXT[lang].error);
+      } finally {
+        askButton.classList.remove("listening");
+        askButton.disabled = false;
+      }
+    }
+    askButton.addEventListener("click", ask);
+
+    // ---- Camera streaming (Step 2) ----
 
     // Wait until the browser has found its network addresses (ICE candidates),
     // so the offer we send is complete and no extra round trips are needed.
@@ -53,7 +144,7 @@
 
     async function start() {
       button.disabled = true;
-      announce("Starting camera…");
+      statusEl.textContent = "…";
       try {
         // Rear camera, 720p, 15 frames per second: enough detail for reading signs.
         media = await navigator.mediaDevices.getUserMedia({
@@ -74,7 +165,7 @@
 
         pc.addEventListener("connectionstatechange", () => {
           if (pc && (pc.connectionState === "failed" || pc.connectionState === "disconnected")) {
-            announce("Connection to the server lost.");
+            announce(TEXT[lang].error);
             stop(false);
           }
         });
@@ -103,10 +194,10 @@
 
         button.textContent = "Stop camera";
         button.classList.add("live");
-        announce("Camera is live.");
+        announce(TEXT[lang].camera);
       } catch (err) {
         console.error(err);
-        announce("Could not start the camera. " + err.message);
+        announce(TEXT[lang].error + " " + err.message);
         stop(false);
       } finally {
         button.disabled = false;
@@ -119,7 +210,7 @@
       preview.srcObject = null;
       button.textContent = "Start camera";
       button.classList.remove("live");
-      if (speak) announce("Camera stopped.");
+      if (speak) announce(TEXT[lang].stopped);
     }
 
     button.addEventListener("click", () => (pc ? stop() : start()));

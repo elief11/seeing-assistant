@@ -77,5 +77,15 @@ CLIP_WEIGHTS_SIZE = 299663092
 # for related image/text pairs are typically 0.2-0.35; unrelated ones are lower).
 MEANING_MIN_SIMILARITY = float(os.getenv("MEANING_MIN_SIMILARITY", "0.2"))
 
+# --- Question answering (Step 7) ----------------------------------------------------
+# Your key goes in the .env file only (never in the code, never in Git).
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+ASK_MAX_IMAGES = int(os.getenv("ASK_MAX_IMAGES", "4"))        # frames sent with a question
+ASK_IMAGE_SIZE = int(os.getenv("ASK_IMAGE_SIZE", "640"))      # longest side in pixels (upload size)
+ASK_RECENT_SECONDS = float(os.getenv("ASK_RECENT_SECONDS", "60"))  # "just passed" = the last minute
+ASK_RECENT_FRAMES = int(os.getenv("ASK_RECENT_FRAMES", "3"))
+ASK_TIMEOUT_SECONDS = float(os.getenv("ASK_TIMEOUT_SECONDS", "30"))
+
 # Languages the assistant must support (at least two).
 LANGUAGES = os.getenv("LANGUAGES", "en,fr,ar").split(",")

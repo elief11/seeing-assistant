@@ -32,6 +32,10 @@
     .search input { flex: 1 1 240px; font: inherit; padding: 6px 10px; border-radius: 6px; border: 1px solid #888; }
     .search select { font: inherit; padding: 6px; border-radius: 6px; }
     .match { display: inline-block; background: #e3f0ff; color: #0b4a8b; border-radius: 4px; padding: 0 4px; margin-right: 2px; }
+    .qa { border-top: 1px solid #eee; padding: 8px 0; }
+    .qa .q { font-weight: 600; }
+    .qa .meta { color: #666; font-size: .85rem; }
+    .unsure { display: inline-block; background: #fde2e2; color: #8b1a1a; border-radius: 4px; padding: 0 4px; }
     button { font: inherit; padding: 6px 14px; border-radius: 6px; border: 1px solid #888; background: #fff; cursor: pointer; }
   </style>
 </head>
@@ -59,6 +63,22 @@
       <img id="snapshot" alt="Latest frame received by the server">
     </div>
   </div>
+  <div class="card" style="margin-top: 16px">
+    <h2>Ask the assistant</h2>
+    <form id="askForm" class="search">
+      <input id="question" type="text" placeholder="e.g. What is in front of me? / Qu'est-ce qui est écrit ?" aria-label="Question">
+      <select id="askLang" aria-label="Language">
+        <option value="en">English</option>
+        <option value="fr">Français</option>
+        <option value="ar">العربية</option>
+      </select>
+      <button type="submit">Ask</button>
+    </form>
+    <p id="askInfo" class="muted">The phone asks by voice; this box is for testing from the laptop.</p>
+    <h2 style="margin-top: 16px">Questions &amp; answers (newest first)</h2>
+    <div id="history"><p class="muted">No question yet.</p></div>
+  </div>
+
   <div class="card" style="margin-top: 16px">
     <h2>Search the multimedia database</h2>
     <form id="searchForm" class="search">
@@ -115,6 +135,8 @@
           : "no video (phone not streaming)";
         showSelector(h.selector, h.cutoffs);
         showAnalysis(h.analysis);
+        refreshHistory();
+        if (!h.assistant.api_key_set) set("askInfo", "⚠️ No Gemini API key yet: add GEMINI_API_KEY to the .env file, then restart the server.");
         const d = h.database;
         set("database", `${d.frames} frames · ${d.texts} texts · ${d.objects} objects · ${d.embeddings} embeddings`
           + (d.meaning_search ? " · meaning search ON" : " · meaning search waiting for the CLIP model"));
@@ -170,6 +192,37 @@
       return `<div>📝 ${words || '<span class="muted">no text</span>'}</div>
               <div>📦 ${things || '<span class="muted">no objects</span>'}</div>`;
     }
+
+    // ---- Ask + question/answer history ----
+    let lastHistory = "";
+    async function refreshHistory() {
+      const qs = await (await fetch("/api/questions?limit=10")).json();
+      const key = qs.map(q => q.id).join(",");
+      if (key === lastHistory) return;
+      lastHistory = key;
+      document.getElementById("history").innerHTML = qs.length ? qs.map(q => `
+        <div class="qa" dir="auto">
+          <div class="q">❓ ${esc(q.question)}</div>
+          <div>💬 ${esc(q.answer)} ${q.confident ? "" : '<span class="unsure">not sure</span>'}</div>
+          <div class="meta">${new Date(q.asked_at * 1000).toLocaleTimeString()} · ${q.language} ·
+            ${(q.latency_ms / 1000).toFixed(1)} s · ${q.frames.length} frame(s) used</div>
+        </div>`).join("") : '<p class="muted">No question yet.</p>';
+    }
+
+    document.getElementById("askForm").addEventListener("submit", async ev => {
+      ev.preventDefault();
+      const question = document.getElementById("question").value.trim();
+      if (!question) return;
+      set("askInfo", "Thinking…");
+      const r = await (await fetch("/api/ask", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ question, language: document.getElementById("askLang").value }),
+      })).json();
+      set("askInfo", `${(r.latency_ms / 1000).toFixed(1)} s · frames used: `
+        + (r.frames.map(f => `${f.label} (${f.why})`).join("; ") || "none")
+        + (r.error ? ` · ⚠️ ${r.error}` : ""));
+      refreshHistory();
+    });
 
     // ---- Search (text read, objects, meaning) ----
     document.getElementById("searchForm").addEventListener("submit", async ev => {
