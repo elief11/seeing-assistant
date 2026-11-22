@@ -42,7 +42,7 @@ When the server starts, frames that weren't analysed yet are added to the queue 
 | `server/app/main.py` | Starts/stops the analysis thread; `/api/health` reports its status |
 | `dashboard/index.html` | 📝 text and 📦 objects under each saved frame; status line with timings |
 | `models/` | The downloaded AI models (not in Git: ~600 MB) |
-| `tests/test_analyzer.py` | 7 tests, using a **fake analyzer** so they run in milliseconds |
+| `tests/test_analyzer.py` | 11 tests, using a **fake analyzer** and fake readers so they run in milliseconds |
 
 ---
 
@@ -74,7 +74,7 @@ Four changes, each based on these numbers:
 |---|---|---|
 | **Detect once**, let both readers read the same boxes | `readtext()` per reader ran detection twice | −50 % |
 | **Detection image 960 px** instead of EasyOCR's default 2560 (made for scanned pages) | Tested 1280 / 960 / 800 / 640: same text read down to 800; at 640 it misread ("Seeinc") and split "Room 204" | detection 3.7 s → 2.0 s |
-| **At most 15 text boxes**, biggest first | Signs and labels are the big text; a screen full of tiny print isn't the use case | caps the worst case |
+| **At most 15 text boxes**, biggest first (later 10, see below) | Signs and labels are the big text; a screen full of tiny print isn't the use case | caps the worst case |
 | **Arabic reader only for boxes the Latin reader was unsure of** (< 70 % confidence) | Arabic script gives the Latin reader low confidence; "EXIT" read at 97 % doesn't need a second opinion | saves ~0.35 s per confident box |
 
 Result:
@@ -84,6 +84,23 @@ Result:
 | Drawn sign | 9.2 s | **2.6 s** | EXIT (97 %), Room 204 (100 %), Sortie de secours (87 %) |
 | Screenshot with 60 text boxes | 35.7 s | **7.7 s** | The main labels |
 | Dark camera frame without text | 2.1 s | **1.1 s** | Nothing (correct) |
+
+### Lesson from the first real test with the phone
+Filming the laptop screen (small, slightly blurry text), the queue grew to **27 frames waiting** and
+OCR took **12.8 s** per frame. Measuring each stage on those real frames showed the cause: the
+Latin reader was unsure about almost every box, so every box went to the Arabic reader, which
+couldn't read blurry English either. **Arabic retries alone took 11–17 s per frame.**
+
+Three changes:
+
+| Change | Why |
+|---|---|
+| **Probe first**: the Arabic reader tries only the 2 biggest unsure boxes; it reads the rest only if it finds **Arabic letters** (Unicode U+0600–U+06FF) with ≥ 70 % confidence | Blurry text makes both readers fail. Confidence alone wasn't a good enough signal: the Arabic reader once gave 87 % to a blurry English "E;" |
+| **At most 10 text boxes** instead of 15 | ~0.2 s saved per box on busy scenes |
+| **Newest frame first** (last-in-first-out queue) | When frames arrive faster than they can be analysed, what is in front of the user *now* matters most; the backlog is done when the scene calms down |
+
+Result on the same real frames (CPU free): **4.2–4.6 s** instead of **17–21 s**.
+(The first frame after loading always takes longer: a one-time warm-up of the models.)
 
 ### Why EasyOCR?
 
@@ -184,7 +201,10 @@ Two neural networks: CRAFT finds where the text is, then a CRNN reads the letter
 Tesseract is made for scanned documents; our input is phone photos of signs, tilted and unevenly lit. EasyOCR is trained for that and supports Arabic.
 
 **How did you make it faster?**
-We measured each stage, then: detect text once instead of twice, use a 960-px detection image, read only the 15 biggest boxes, and ask the Arabic reader only about uncertain boxes. 9.2 s → 2.6 s per frame.
+We measured each stage, then: detect text once instead of twice, use a 960-px detection image, read only the biggest boxes, and ask the Arabic reader only about uncertain boxes. 9.2 s → 2.6 s on a test sign. Then real phone frames showed the Arabic retries were wasted on blurry text, so the Arabic reader now probes 2 boxes first and continues only if it finds Arabic letters: 17–21 s → about 4.5 s on those frames.
+
+**What if frames arrive faster than they can be analysed?**
+They wait in a last-in-first-out queue: the newest frame is analysed first, because it shows what is in front of the user now.
 
 **Why does it run in a background thread?**
 It takes seconds per frame. In the background it never blocks the video, the frame selector or the web server.

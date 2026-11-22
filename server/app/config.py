@@ -62,7 +62,7 @@ OCR_MIN_CONFIDENCE = float(os.getenv("OCR_MIN_CONFIDENCE", "0.4"))
 # is 2560, made for scanned documents; camera frames are at most 1280.
 OCR_CANVAS_SIZE = int(os.getenv("OCR_CANVAS_SIZE", "960"))  # measured: 2x faster than 1280, same text read
 # Read at most this many text boxes per frame, biggest first (signs and labels matter most).
-OCR_MAX_BOXES = int(os.getenv("OCR_MAX_BOXES", "15"))
+OCR_MAX_BOXES = int(os.getenv("OCR_MAX_BOXES", "10"))
 # Ask the Arabic reader only about boxes the Latin reader read with less confidence than this.
 OCR_RETRY_BELOW = float(os.getenv("OCR_RETRY_BELOW", "0.7"))
 # YOLO11 nano: the smallest, fastest version (runs on a laptop CPU). Downloaded on first use.

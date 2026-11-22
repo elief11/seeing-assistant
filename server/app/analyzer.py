@@ -78,8 +78,7 @@ class Analyzer:
         results = list(reader.recognize(gray, boxes, [])) if boxes else []
         unsure = [_bounding_box(box) for box, _, conf in results if conf < config.OCR_RETRY_BELOW]
         for other in other_readers:
-            if unsure:
-                results = _keep_best(results, other.recognize(gray, unsure, []))
+            results = self._retry_with(other, gray, results, unsure)
         for box, text, conf in results:
             text = text.strip()
             if conf < config.OCR_MIN_CONFIDENCE or len(text) < 2:
@@ -113,6 +112,35 @@ class Analyzer:
             "objects": objects,
             "timing_ms": {"ocr": round((t1 - t0) * 1000), "objects": round((t2 - t1) * 1000)},
         }
+
+
+    @staticmethod
+    def _retry_with(other, gray, results, unsure):
+        """Ask another language reader about the unsure boxes, but probe first.
+
+        Blurry or tiny text also makes the first reader unsure, and the Arabic reader can't
+        read it either: with real phone frames of a laptop screen, retrying every unsure box
+        took 11-17 s for nothing. So the other reader first tries the 2 biggest unsure boxes
+        (they are sorted biggest first). Only if it confidently reads Arabic letters in one of
+        them, i.e. the scene really contains Arabic, does it try the remaining ones.
+        (Confidence alone wasn't enough: on a real frame the Arabic reader gave 0.87 to a
+        blurry English "E;", and the retry wasted 8 s.)
+        """
+        if not unsure:
+            return results
+        probe, rest = unsure[:2], unsure[2:]
+        probe_results = other.recognize(gray, probe, [])
+        results = _keep_best(results, probe_results)
+        found_arabic = any(conf >= config.OCR_RETRY_BELOW and _has_arabic(text)
+                           for _, text, conf in probe_results)
+        if rest and found_arabic:
+            results = _keep_best(results, other.recognize(gray, rest, []))
+        return results
+
+
+def _has_arabic(text):
+    """True if the text contains Arabic letters (Unicode block U+0600 to U+06FF)."""
+    return any("؀" <= ch <= "ۿ" for ch in text)
 
 
 def _bounding_box(points):
@@ -165,7 +193,10 @@ class AnalysisWorker:
     def __init__(self, frames_dir, analyzer=None):
         self.frames_dir = frames_dir
         self.analyzer = analyzer or Analyzer()
-        self._queue = queue.Queue()
+        # Last in, first out: when frames are saved faster than they can be analysed
+        # (a busy scene), the newest one, what is in front of the user NOW, goes first.
+        # The backlog is analysed afterwards, when the scene calms down.
+        self._queue = queue.LifoQueue()
         self._lock = threading.Lock()
         self._done = 0
         self._last = None
