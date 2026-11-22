@@ -6,99 +6,129 @@
   <title>Seeing Assistant – Dashboard</title>
   <style>
     body { font-family: system-ui, sans-serif; margin: 0; padding: 24px; background: #f5f6f8; color: #1d1f23; }
-    h1 { margin-top: 0; }
+    h1 { margin: 0 0 12px; }
     h2 { margin: 0 0 12px; font-size: 1.1rem; }
-    .grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr); gap: 16px; align-items: start; }
-    @media (max-width: 800px) { .grid { grid-template-columns: 1fr; } }
-    .card { background: #fff; border-radius: 10px; padding: 16px 20px; box-shadow: 0 1px 3px #0002; }
-    .dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: #c33; margin-right: 8px; }
-    .dot.ok { background: #2a2; }
-    video { width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: 6px; }
-    #snapshot { width: 100%; border-radius: 6px; background: #ddd; min-height: 40px; }
-    dt { font-weight: 600; margin-top: 8px; }
-    dd { margin-left: 0; }
+    .grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; margin-top: 16px; }
+    @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } body { padding: 16px; } }
+    .card { background: #fff; border-radius: 10px; padding: 16px 20px; box-shadow: 0 1px 3px #0002; margin-top: 16px; }
+    .grid > .card { margin-top: 0; }
     .muted { color: #666; }
-    .decision { font-size: 1.2rem; font-weight: 600; }
-    .scores { width: 100%; border-collapse: collapse; }
-    .scores th, .scores td { text-align: left; padding: 4px 6px; border-bottom: 1px solid #eee; }
-    .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
-    .gallery figure { margin: 0; font-size: .8rem; color: #444; }
-    .gallery img { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 6px; background: #ddd; }
-    .tag { display: inline-block; background: #fff3c4; color: #6b5200; border-radius: 4px; padding: 0 4px; margin-left: 2px; }
-    .before-after { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-    .before-after figure { margin: 0; font-size: .85rem; text-align: center; }
-    .before-after img { width: 100%; border-radius: 6px; background: #ddd; }
+    button { font: inherit; padding: 6px 14px; border-radius: 6px; border: 1px solid #888; background: #fff; cursor: pointer; }
+    button[aria-pressed="true"] { background: #1d1f23; color: #fff; border-color: #1d1f23; }
+
+    /* Status lights */
+    .status { display: flex; flex-wrap: wrap; gap: 8px; }
+    .pill { background: #fff; border-radius: 999px; padding: 6px 12px; box-shadow: 0 1px 3px #0002; font-size: .9rem; }
+    .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #c33; margin-right: 6px; }
+    .dot.ok { background: #2a2; }
+    .dot.wait { background: #e0a800; }
+
+    video { width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: 6px; }
+    #snapshot { width: 120px; border-radius: 6px; background: #ddd; float: right; margin-left: 12px; }
+
     .search { display: flex; gap: 8px; flex-wrap: wrap; }
-    .search input { flex: 1 1 240px; font: inherit; padding: 6px 10px; border-radius: 6px; border: 1px solid #888; }
+    .search input { flex: 1 1 200px; font: inherit; padding: 6px 10px; border-radius: 6px; border: 1px solid #888; }
     .search select { font: inherit; padding: 6px; border-radius: 6px; }
-    .match { display: inline-block; background: #e3f0ff; color: #0b4a8b; border-radius: 4px; padding: 0 4px; margin-right: 2px; }
     .qa { border-top: 1px solid #eee; padding: 8px 0; }
     .qa .q { font-weight: 600; }
     .qa .meta { color: #666; font-size: .85rem; }
     .unsure { display: inline-block; background: #fde2e2; color: #8b1a1a; border-radius: 4px; padding: 0 4px; }
-    button { font: inherit; padding: 6px 14px; border-radius: 6px; border: 1px solid #888; background: #fff; cursor: pointer; }
+    #history { max-height: 360px; overflow-y: auto; }
+
+    /* Timeline and galleries */
+    .filters { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+    .minute { margin: 14px 0 6px; font-weight: 600; color: #444; border-bottom: 1px solid #eee; }
+    .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+    .gallery figure { margin: 0; font-size: .8rem; color: #444; cursor: pointer; }
+    .gallery img { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 6px; background: #ddd; }
+    .gallery figure:focus-visible { outline: 3px solid #1565c0; outline-offset: 2px; }
+    .tag { display: inline-block; background: #fff3c4; color: #6b5200; border-radius: 4px; padding: 0 4px; margin: 1px; }
+    .match { display: inline-block; background: #e3f0ff; color: #0b4a8b; border-radius: 4px; padding: 0 4px; margin-right: 2px; }
+
+    .decision { font-size: 1.2rem; font-weight: 600; }
+    .scores { width: 100%; border-collapse: collapse; }
+    .scores th, .scores td { text-align: left; padding: 4px 6px; border-bottom: 1px solid #eee; }
+    .before-after { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .before-after figure { margin: 0; font-size: .85rem; text-align: center; }
+    .before-after img { width: 100%; border-radius: 6px; background: #ddd; }
+
+    /* Frame details */
+    dialog { border: 0; border-radius: 10px; padding: 0; max-width: min(900px, 95vw); width: 100%; }
+    dialog::backdrop { background: #0008; }
+    .detail { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; padding: 16px 20px; }
+    @media (max-width: 700px) { .detail { grid-template-columns: 1fr; } }
+    .detail img { width: 100%; border-radius: 6px; }
+    .detail ul { padding-left: 18px; margin: 4px 0 12px; }
   </style>
 </head>
 <body>
   <h1>Seeing Assistant</h1>
+
+  <!-- Live status: one light per part of the system -->
+  <div class="status" role="status" aria-live="polite">
+    <span class="pill"><span id="d-server" class="dot"></span><span id="t-server">Server: connecting…</span></span>
+    <span class="pill"><span id="d-phone" class="dot"></span><span id="t-phone">Phone: –</span></span>
+    <span class="pill"><span id="d-analysis" class="dot"></span><span id="t-analysis">Analysis: –</span></span>
+    <span class="pill"><span id="d-db" class="dot"></span><span id="t-db">Database: –</span></span>
+    <span class="pill"><span id="d-ai" class="dot"></span><span id="t-ai">Assistant: –</span></span>
+    <span class="pill"><span id="d-clip" class="dot"></span><span id="t-clip">Meaning search: –</span></span>
+  </div>
+
   <div class="grid">
     <div class="card">
       <h2>Live stream from the phone</h2>
       <video id="live" autoplay playsinline muted></video>
-      <p><span id="liveDot" class="dot"></span><span id="liveState">Waiting for the phone…</span></p>
+      <p><img id="snapshot" alt="Latest frame received by the server">
+        <span id="liveDot" class="dot"></span><span id="liveState">Waiting for the phone…</span><br>
+        <span class="muted" id="stream">–</span><br>
+        <span class="muted">Small picture: the latest frame Python received.</span></p>
     </div>
 
     <div class="card">
-      <h2>Server status</h2>
-      <p><span id="dot" class="dot"></span><span id="state">Connecting to server…</span></p>
-      <dl>
-        <dt>Uptime</dt><dd id="uptime">–</dd>
-        <dt>Stream (what Python receives)</dt><dd id="stream">–</dd>
-        <dt>Languages</dt><dd id="langs">–</dd>
-        <dt>Frames stored</dt><dd id="frames">–</dd>
-        <dt>Text &amp; object recognition</dt><dd id="analysis">–</dd>
-        <dt>Database</dt><dd id="database">–</dd>
-      </dl>
-      <h2>Latest frame seen by Python</h2>
-      <img id="snapshot" alt="Latest frame received by the server">
+      <h2>Ask the assistant</h2>
+      <form id="askForm" class="search">
+        <input id="question" type="text" placeholder="e.g. What is in front of me?" aria-label="Question">
+        <select id="askLang" aria-label="Language">
+          <option value="en">English</option>
+          <option value="fr">Français</option>
+          <option value="ar">العربية</option>
+        </select>
+        <button type="submit">Ask</button>
+      </form>
+      <p id="askInfo" class="muted">The phone asks by voice; this box is for testing from the laptop.</p>
+      <h2>Questions &amp; answers (newest first)</h2>
+      <div id="history"><p class="muted">No question yet.</p></div>
     </div>
   </div>
-  <div class="card" style="margin-top: 16px">
-    <h2>Ask the assistant</h2>
-    <form id="askForm" class="search">
-      <input id="question" type="text" placeholder="e.g. What is in front of me? / Qu'est-ce qui est écrit ?" aria-label="Question">
-      <select id="askLang" aria-label="Language">
-        <option value="en">English</option>
-        <option value="fr">Français</option>
-        <option value="ar">العربية</option>
-      </select>
-      <button type="submit">Ask</button>
-    </form>
-    <p id="askInfo" class="muted">The phone asks by voice; this box is for testing from the laptop.</p>
-    <h2 style="margin-top: 16px">Questions &amp; answers (newest first)</h2>
-    <div id="history"><p class="muted">No question yet.</p></div>
+
+  <div class="card">
+    <h2>Timeline of stored frames</h2>
+    <div class="filters" role="group" aria-label="Filter the timeline">
+      <button type="button" data-filter="all" aria-pressed="true">All</button>
+      <button type="button" data-filter="text" aria-pressed="false">With text</button>
+      <button type="button" data-filter="objects" aria-pressed="false">With objects</button>
+      <button type="button" data-filter="enhanced" aria-pressed="false">Enhanced</button>
+    </div>
+    <p id="timelineInfo" class="muted">–</p>
+    <div id="timeline"><p class="muted">No frame saved yet.</p></div>
+    <p><button type="button" id="more">Show older frames</button></p>
   </div>
 
-  <div class="card" style="margin-top: 16px">
-    <h2>Search the multimedia database</h2>
-    <form id="searchForm" class="search">
-      <input id="q" type="search" placeholder="e.g. exit, chair, laptop, a person sitting…" aria-label="Search text">
-      <select id="minutes" aria-label="Time window">
-        <option value="">any time</option>
-        <option value="1">last minute</option>
-        <option value="5">last 5 minutes</option>
-        <option value="30">last 30 minutes</option>
-      </select>
-      <button type="submit">Search</button>
-    </form>
-    <p id="searchInfo" class="muted">Finds frames by the text read in them, the objects found, and their meaning.</p>
-    <div id="searchResults" class="gallery"></div>
-  </div>
-
-  <div class="grid" style="margin-top: 16px">
+  <div class="grid">
     <div class="card">
-      <h2>Saved frames (newest first)</h2>
-      <div id="gallery" class="gallery"><p class="muted">No frame saved yet.</p></div>
+      <h2>Search the multimedia database</h2>
+      <form id="searchForm" class="search">
+        <input id="q" type="search" placeholder="e.g. exit, chair, laptop…" aria-label="Search text">
+        <select id="minutes" aria-label="Time window">
+          <option value="">any time</option>
+          <option value="1">last minute</option>
+          <option value="5">last 5 minutes</option>
+          <option value="30">last 30 minutes</option>
+        </select>
+        <button type="submit">Search</button>
+      </form>
+      <p id="searchInfo" class="muted">Finds frames by the text read in them, the objects found, and their meaning.</p>
+      <div id="searchResults" class="gallery"></div>
     </div>
 
     <div class="card">
@@ -114,46 +144,67 @@
         <tr><td>Enhancement</td><td id="s-enhanced" colspan="2">–</td></tr>
       </table>
       <p id="counts" class="muted">–</p>
-
       <h2 style="margin-top: 20px">Enhancement: before / after</h2>
       <div id="beforeAfter" class="before-after"><p class="muted">No enhanced frame yet. Try a dark room.</p></div>
     </div>
   </div>
-  <!-- Later steps add the question/answer history here. -->
+
+  <dialog id="detail" aria-label="Frame details">
+    <div class="detail">
+      <div><img id="detailImg" alt="Stored frame"><div id="detailBefore"></div></div>
+      <div id="detailInfo"></div>
+    </div>
+    <p style="padding: 0 20px 16px"><button type="button" id="closeDetail">Close</button></p>
+  </dialog>
 
   <script>
-    // ---- Server status (polled every 2 s) ----
+    const $ = id => document.getElementById(id);
+    const set = (id, text) => { $(id).textContent = text; };
+    const light = (id, state) => { $(id).className = "dot " + (state === true ? "ok" : state === "wait" ? "wait" : ""); };
+    // Text with <, > or & (e.g. read by OCR) must not be interpreted as HTML.
+    const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+    const clock = t => new Date(t * 1000).toLocaleTimeString();
+
+    // ---- Live status (polled every 2 s) ----
     async function refresh() {
-      try {
-        const h = await (await fetch("/api/health")).json();
-        const s = h.stream;
-        document.getElementById("dot").className = "dot ok";
-        document.getElementById("state").textContent = "Server online";
-        document.getElementById("uptime").textContent = h.uptime_seconds + " s";
-        document.getElementById("stream").textContent = s.connected
-          ? `connected · ${s.width}×${s.height} · ${s.fps} fps`
-          : "no video (phone not streaming)";
-        showSelector(h.selector, h.cutoffs);
-        showAnalysis(h.analysis);
-        refreshHistory();
-        if (!h.assistant.api_key_set) set("askInfo", "⚠️ No Gemini API key yet: add GEMINI_API_KEY to the .env file, then restart the server.");
-        const d = h.database;
-        set("database", `${d.frames} frames · ${d.texts} texts · ${d.objects} objects · ${d.embeddings} embeddings`
-          + (d.meaning_search ? " · meaning search ON" : " · meaning search waiting for the CLIP model"));
-        document.getElementById("langs").textContent = h.languages.join(", ");
-        document.getElementById("frames").textContent = h.frames_stored;
-        if (s.connected) document.getElementById("snapshot").src = "/api/stream/snapshot.jpg?t=" + Date.now();
-        if (s.connected && !pc) watch();   // phone just started: open the live player
-      } catch {
-        document.getElementById("dot").className = "dot";
-        document.getElementById("state").textContent = "Server offline";
+      let h;
+      try { h = await (await fetch("/api/health")).json(); }
+      catch { light("d-server", false); set("t-server", "Server: offline"); return; }
+
+      light("d-server", true);
+      set("t-server", `Server: online ${Math.round(h.uptime_seconds / 60)} min`);
+      const s = h.stream;
+      light("d-phone", s.connected);
+      set("t-phone", s.connected ? `Phone: streaming ${s.fps} fps` : "Phone: not streaming");
+      set("stream", s.connected ? `Python receives ${s.width}×${s.height} at ${s.fps} fps` : "No video: start the camera on the phone.");
+      if (s.connected) $("snapshot").src = "/api/stream/snapshot.jpg?t=" + Date.now();
+      if (s.connected && !pc) watch();   // phone just started: open the live player
+
+      const a = h.analysis;
+      light("d-analysis", a.error ? false : a.waiting > 3 ? "wait" : true);
+      set("t-analysis", a.error ? "Analysis: ⚠️ " + a.error
+        : `Analysis: ${a.analysed} done, ${a.waiting} waiting` + (a.last ? ` (OCR ${(a.last.timing_ms.ocr / 1000).toFixed(1)} s)` : ""));
+
+      const d = h.database;
+      light("d-db", true);
+      set("t-db", `Database: ${d.frames} frames · ${d.texts} texts · ${d.objects} objects`);
+      light("d-clip", d.meaning_search ? true : "wait");
+      set("t-clip", d.meaning_search ? `Meaning search: on (${d.embeddings} frames)` : `Meaning search: model ${d.meaning_model_percent}% downloaded`);
+
+      light("d-ai", h.assistant.api_key_set);
+      set("t-ai", h.assistant.api_key_set ? `Assistant: ${h.assistant.model}` : "Assistant: no API key in .env");
+
+      showSelector(h.selector, h.cutoffs);
+      if (h.database.frames !== lastFrameCount || a.analysed !== lastAnalysed) {
+        lastFrameCount = h.database.frames;
+        lastAnalysed = a.analysed;
+        refreshTimeline();
       }
+      refreshHistory();
     }
+    let lastFrameCount = -1, lastAnalysed = -1;
 
-    // ---- Frame selector: scores of the latest checked frame + saved frames ----
-    const set = (id, text) => { document.getElementById(id).textContent = text; };
-    let lastGalleryCount = -1;
-
+    // ---- Frame selector: scores of the latest checked frame ----
     function showSelector(sel, c) {
       set("c-bright", `${c.brightness[0]} – ${c.brightness[1]}`);
       set("c-sharp", "≥ " + c.sharpness);
@@ -172,110 +223,158 @@
       }
       const reasons = Object.entries(sel.reasons).map(([k, v]) => `${k}: ${v}`).join(" · ");
       set("counts", `Checked ${sel.evaluated} frames, saved ${sel.kept}. ${reasons}`);
-      if (sel.kept !== lastGalleryCount) { lastGalleryCount = sel.kept; refreshGallery(); }
     }
-
-    let lastAnalysed = -1;
-    function showAnalysis(a) {
-      const t = a.last ? ` · last: OCR ${a.last.timing_ms.ocr} ms, objects ${a.last.timing_ms.objects} ms` : "";
-      set("analysis", a.error ? "⚠️ " + a.error : `${a.analysed} analysed, ${a.waiting} waiting${t}`);
-      if (a.analysed !== lastAnalysed) { lastAnalysed = a.analysed; refreshGallery(); }
-    }
-
-    // Text with <, > or & (e.g. read by OCR) must not be interpreted as HTML.
-    const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
     function describeAnalysis(an) {
       if (!an) return '<div class="muted">🔎 analysing…</div>';
       const words = an.text.map(t => `"${esc(t.text)}" (${t.position})`).join(", ");
       const things = an.objects.map(o => `${esc(o.label)} (${o.position})`).join(", ");
-      return `<div>📝 ${words || '<span class="muted">no text</span>'}</div>
+      return `<div dir="auto">📝 ${words || '<span class="muted">no text</span>'}</div>
               <div>📦 ${things || '<span class="muted">no objects</span>'}</div>`;
+    }
+
+    function figure(f, extra = "") {
+      return `<figure tabindex="0" data-name="${f.name}" aria-label="Frame of ${clock(f.time)}, open details">
+          <img src="${f.url}" alt="" loading="lazy">
+          <figcaption>${clock(f.time)} · sharp ${f.sharpness}
+            ${(f.enhanced || []).map(s => `<span class="tag">✨ ${s}</span>`).join("")}${extra}
+            ${describeAnalysis(f.analysis)}</figcaption>
+        </figure>`;
+    }
+
+    // ---- Timeline: stored frames grouped by minute, with filters ----
+    let filter = "all", limit = 24, shown = {};
+    document.querySelectorAll("[data-filter]").forEach(b => b.addEventListener("click", () => {
+      filter = b.dataset.filter;
+      document.querySelectorAll("[data-filter]").forEach(x => x.setAttribute("aria-pressed", x === b));
+      refreshTimeline();
+    }));
+    $("more").addEventListener("click", () => { limit += 24; refreshTimeline(); });
+
+    async function refreshTimeline() {
+      let frames = await (await fetch(`/api/frames?limit=${limit}` + (filter === "text" ? "&has_text=true" : ""))).json();
+      const got = frames.length;
+      if (filter === "objects") frames = frames.filter(f => f.analysis && f.analysis.objects.length);
+      if (filter === "enhanced") frames = frames.filter(f => f.enhanced && f.enhanced.length);
+      frames.forEach(f => { shown[f.name] = f; });
+      $("more").hidden = got < limit;
+      if (!frames.length) {
+        $("timeline").innerHTML = '<p class="muted">No frame for this filter.</p>';
+        set("timelineInfo", "–");
+        return;
+      }
+      set("timelineInfo", `${frames.length} frames, from ${clock(frames[frames.length - 1].time)} to ${clock(frames[0].time)}. `
+        + "Frames are deleted after 30 minutes. Click a frame for details.");
+      // Group by minute: "21:58" heading, then that minute's frames.
+      const groups = [];
+      for (const f of frames) {
+        const minute = new Date(f.time * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+        if (!groups.length || groups[groups.length - 1].minute !== minute) groups.push({ minute, frames: [] });
+        groups[groups.length - 1].frames.push(f);
+      }
+      $("timeline").innerHTML = groups.map(g => `
+        <div class="minute">${g.minute} · ${g.frames.length} frame(s)</div>
+        <div class="gallery">${g.frames.map(f => figure(f)).join("")}</div>`).join("");
+
+      // Before / after of the newest enhanced frame
+      const e = frames.find(f => f.original_url);
+      if (e) {
+        $("beforeAfter").innerHTML = `
+          <figure><img src="${e.original_url}" alt="Camera frame before enhancement"><figcaption>Before (camera)</figcaption></figure>
+          <figure><img src="${e.url}" alt="Frame after enhancement"><figcaption>After: ${e.enhanced.join(", ")}</figcaption></figure>`;
+      }
+    }
+
+    // ---- Frame details (click or Enter on any frame) ----
+    function openDetail(f) {
+      $("detailImg").src = f.url;
+      $("detailBefore").innerHTML = f.original_url
+        ? `<p class="muted">Before enhancement:</p><img src="${f.original_url}" alt="Camera frame before enhancement">` : "";
+      const an = f.analysis;
+      $("detailInfo").innerHTML = `
+        <h2>Frame of ${clock(f.time)}</h2>
+        <table class="scores">
+          <tr><td>Sharpness</td><td>${f.sharpness}</td></tr>
+          <tr><td>Brightness</td><td>${f.brightness}</td></tr>
+          <tr><td>Contrast</td><td>${f.contrast}</td></tr>
+          <tr><td>Edge density</td><td>${(f.edge_density * 100).toFixed(1)} %</td></tr>
+          <tr><td>Difference from previous saved</td><td>${f.novelty_bits} / 64 bits</td></tr>
+          <tr><td>Fingerprint (dHash)</td><td><code>${f.dhash}</code></td></tr>
+          <tr><td>Enhancement</td><td>${(f.enhanced || []).join(", ") || "none"}</td></tr>
+        </table>
+        <h2 style="margin-top: 12px">Text read</h2>
+        ${an ? (an.text.length ? `<ul dir="auto">${an.text.map(t => `<li>"${esc(t.text)}" — ${t.position}, ${Math.round(t.confidence * 100)} %</li>`).join("")}</ul>` : '<p class="muted">none</p>') : '<p class="muted">not analysed yet</p>'}
+        <h2>Objects found</h2>
+        ${an ? (an.objects.length ? `<ul>${an.objects.map(o => `<li>${esc(o.label)} — ${o.position}, ${Math.round(o.confidence * 100)} %</li>`).join("")}</ul>` : '<p class="muted">none</p>') : '<p class="muted">not analysed yet</p>'}
+        ${an && an.timing_ms ? `<p class="muted">Analysis: OCR ${an.timing_ms.ocr} ms, objects ${an.timing_ms.objects} ms</p>` : ""}`;
+      $("detail").showModal();
+    }
+    $("closeDetail").addEventListener("click", () => $("detail").close());
+    for (const container of ["timeline", "searchResults"]) {
+      $(container).addEventListener("click", ev => {
+        const fig = ev.target.closest("figure[data-name]");
+        if (fig && shown[fig.dataset.name]) openDetail(shown[fig.dataset.name]);
+      });
+      $(container).addEventListener("keydown", ev => {
+        const fig = ev.target.closest("figure[data-name]");
+        if (fig && ev.key === "Enter" && shown[fig.dataset.name]) openDetail(shown[fig.dataset.name]);
+      });
     }
 
     // ---- Ask + question/answer history ----
     let lastHistory = "";
     async function refreshHistory() {
-      const qs = await (await fetch("/api/questions?limit=10")).json();
+      const qs = await (await fetch("/api/questions?limit=20")).json();
       const key = qs.map(q => q.id).join(",");
       if (key === lastHistory) return;
       lastHistory = key;
-      document.getElementById("history").innerHTML = qs.length ? qs.map(q => `
+      $("history").innerHTML = qs.length ? qs.map(q => `
         <div class="qa" dir="auto">
           <div class="q">❓ ${esc(q.question)}</div>
           <div>💬 ${esc(q.answer)} ${q.confident ? "" : '<span class="unsure">not sure</span>'}</div>
-          <div class="meta">${new Date(q.asked_at * 1000).toLocaleTimeString()} · ${q.language} ·
-            ${(q.latency_ms / 1000).toFixed(1)} s · ${q.frames.length} frame(s) used</div>
+          <div class="meta">${clock(q.asked_at)} · ${q.language} · ${(q.latency_ms / 1000).toFixed(1)} s ·
+            ${q.frames.length} frame(s) used</div>
         </div>`).join("") : '<p class="muted">No question yet.</p>';
     }
 
-    document.getElementById("askForm").addEventListener("submit", async ev => {
+    $("askForm").addEventListener("submit", async ev => {
       ev.preventDefault();
-      const question = document.getElementById("question").value.trim();
+      const question = $("question").value.trim();
       if (!question) return;
       set("askInfo", "Thinking…");
       const r = await (await fetch("/api/ask", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ question, language: document.getElementById("askLang").value }),
+        body: JSON.stringify({ question, language: $("askLang").value }),
       })).json();
-      set("askInfo", `${(r.latency_ms / 1000).toFixed(1)} s · frames used: `
+      set("askInfo", `${(r.latency_ms / 1000).toFixed(1)} s (${r.timing ? r.timing.model : ""}) · frames used: `
         + (r.frames.map(f => `${f.label} (${f.why})`).join("; ") || "none")
         + (r.error ? ` · ⚠️ ${r.error}` : ""));
       refreshHistory();
     });
 
     // ---- Search (text read, objects, meaning) ----
-    document.getElementById("searchForm").addEventListener("submit", async ev => {
+    $("searchForm").addEventListener("submit", async ev => {
       ev.preventDefault();
-      const q = document.getElementById("q").value.trim();
+      const q = $("q").value.trim();
       if (!q) return;
-      const minutes = document.getElementById("minutes").value;
-      const url = `/api/search?q=${encodeURIComponent(q)}` + (minutes ? `&minutes=${minutes}` : "");
-      const r = await (await fetch(url)).json();
+      const minutes = $("minutes").value;
+      const r = await (await fetch(`/api/search?q=${encodeURIComponent(q)}` + (minutes ? `&minutes=${minutes}` : ""))).json();
+      r.results.forEach(f => { shown[f.name] = f; });
       set("searchInfo", `${r.results.length} result(s) for "${q}"`
         + (r.meaning_search ? "" : " · meaning search not available yet (CLIP model still downloading)"));
-      document.getElementById("searchResults").innerHTML = r.results.map(f => `
-        <figure>
-          <img src="${f.url}" alt="Search result" loading="lazy">
-          <figcaption>${new Date(f.time * 1000).toLocaleTimeString()} · score ${f.score}<br>
-            ${f.matched_by.map(m => `<span class="match">${m}${m === "meaning" ? " " + f.similarity : ""}</span>`).join("")}
-            ${describeAnalysis(f.analysis)}</figcaption>
-        </figure>`).join("");
+      $("searchResults").innerHTML = r.results.map(f => figure(f,
+        "<br>" + f.matched_by.map(m => `<span class="match">${m}${m === "meaning" ? " " + f.similarity : ""}</span>`).join("")
+        + ` score ${f.score}`)).join("");
     });
-
-    async function refreshGallery() {
-      const frames = await (await fetch("/api/frames?limit=12")).json();
-      const gallery = document.getElementById("gallery");
-      if (!frames.length) { gallery.innerHTML = '<p class="muted">No frame saved yet.</p>'; return; }
-      gallery.innerHTML = frames.map(f => `
-        <figure>
-          <img src="${f.url}" alt="Saved frame" loading="lazy">
-          <figcaption>${new Date(f.time * 1000).toLocaleTimeString()} · sharp ${f.sharpness}
-            ${(f.enhanced || []).map(s => `<span class="tag">✨ ${s}</span>`).join("")}
-            ${describeAnalysis(f.analysis)}</figcaption>
-        </figure>`).join("");
-
-      // Before / after of the newest enhanced frame
-      const e = frames.find(f => f.original_url);
-      if (e) {
-        document.getElementById("beforeAfter").innerHTML = `
-          <figure><img src="${e.original_url}" alt="Camera frame before enhancement"><figcaption>Before (camera)</figcaption></figure>
-          <figure><img src="${e.url}" alt="Frame after enhancement"><figcaption>After: ${e.enhanced.join(", ")}</figcaption></figure>`;
-      }
-    }
 
     // ---- Live player (WebRTC, WHEP through our server) ----
     let pc = null;
-
-    function setLive(ok, text) {
-      document.getElementById("liveDot").className = ok ? "dot ok" : "dot";
-      document.getElementById("liveState").textContent = text;
-    }
+    function setLive(ok, text) { light("liveDot", ok); set("liveState", text); }
 
     async function watch() {
       pc = new RTCPeerConnection();
       pc.addTransceiver("video", { direction: "recvonly" });
-      pc.ontrack = e => { document.getElementById("live").srcObject = e.streams[0] || new MediaStream([e.track]); };
+      pc.ontrack = e => { $("live").srcObject = e.streams[0] || new MediaStream([e.track]); };
       pc.onconnectionstatechange = () => {
         if (pc.connectionState === "connected") setLive(true, "Live");
         if (["failed", "disconnected", "closed"].includes(pc.connectionState)) {

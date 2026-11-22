@@ -4,6 +4,7 @@ Run it from the `seeing-assistant` folder with HTTPS (needed for the phone camer
     uvicorn server.app.main:app --host 0.0.0.0 --port 8000 --ssl-keyfile certs/key.pem --ssl-certfile certs/cert.pem
 """
 import json
+import mimetypes
 import socket
 import time
 from contextlib import asynccontextmanager
@@ -24,6 +25,8 @@ from .embedder import Embedder
 from .recorder import Recorder
 from .search import search
 from .stream import StreamReader
+
+mimetypes.add_type("application/manifest+json", ".webmanifest")  # phone app manifest (Step 8)
 
 STARTED_AT = time.time()
 db = MediaDB(config.DB_PATH)
@@ -105,7 +108,8 @@ def health():
         "stream": stream.status(),
         "selector": recorder.status(),
         "analysis": analysis.status(),
-        "database": {**db.stats(), "meaning_search": embedder.available()},
+        "database": {**db.stats(), "meaning_search": embedder.available(),
+                     "meaning_model_percent": embedder.download_percent()},
         "assistant": {"model": llm.model, "api_key_set": llm.available()},
         "cutoffs": {
             "brightness": [config.BRIGHTNESS_MIN, config.BRIGHTNESS_MAX],

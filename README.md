@@ -94,12 +94,14 @@ dashboard ◄──WebRTC video── MediaMTX           (offer/answer via /api/
 
 ## Team responsibilities
 
-| Member | Area | What they built |
+This is a solo project: one member led and built all four areas.
+
+| Member | Area | What was built |
 |---|---|---|
-| | Mobile app and streaming | |
-| | Images and multimedia database | |
-| | AI assistant | |
-| | Web dashboard | |
+| Elie Farah | Mobile app and streaming | Accessible web app (voice, vibration, 3 languages, wake lock, auto-reconnect, home-screen icon); WebRTC streaming through MediaMTX |
+| Elie Farah | Images and multimedia database | Frame selection (sharpness, informativeness, novelty), enhancement (stretch, bilateral, gamma, CLAHE, unsharp mask), OCR + object detection, SQLite database with time / text / object / meaning search |
+| Elie Farah | AI assistant | Evidence selection, Gemini vision-language answers, project rules enforced in code, Q&A history |
+| Elie Farah | Web dashboard | Live status, live stream, timeline with filters and details, Q&A history, search, frame selector view |
 
 ## Progress
 
@@ -110,5 +112,5 @@ dashboard ◄──WebRTC video── MediaMTX           (offer/answer via /api/
 - [x] Step 5 – OCR and object detection – see `docs/step-5-explained.md`
 - [x] Step 6 – Multimedia database and search – see `docs/step-6-explained.md`
 - [x] Step 7 – Question answering pipeline – see `docs/step-7-explained.md`
-- [ ] Step 8 – Mobile app and dashboard
+- [x] Step 8 – Mobile app and dashboard – see `docs/step-8-explained.md`
 - [ ] Step 9 – Proactive warnings (bonus) and test results

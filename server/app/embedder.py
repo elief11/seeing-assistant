@@ -31,6 +31,11 @@ class Embedder:
         """True once the model file is fully downloaded."""
         return self.weights_path.exists() and self.weights_path.stat().st_size == config.CLIP_WEIGHTS_SIZE
 
+    def download_percent(self):
+        """How much of the model file is downloaded (shown on the dashboard)."""
+        size = self.weights_path.stat().st_size if self.weights_path.exists() else 0
+        return round(100 * size / config.CLIP_WEIGHTS_SIZE)
+
     def _load(self):
         if self._model is not None:
             return
