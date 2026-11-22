@@ -108,7 +108,7 @@ dashboard ◄──WebRTC video── MediaMTX           (offer/answer via /api/
 - [x] Step 3 – Frame selection (sharp, new, informative) – see `docs/step-3-explained.md`
 - [x] Step 4 – Image enhancement (bonus) – see `docs/step-4-explained.md`
 - [x] Step 5 – OCR and object detection – see `docs/step-5-explained.md`
-- [ ] Step 6 – Multimedia database and search
+- [x] Step 6 – Multimedia database and search – see `docs/step-6-explained.md`
 - [ ] Step 7 – Question answering pipeline
 - [ ] Step 8 – Mobile app and dashboard
 - [ ] Step 9 – Proactive warnings (bonus) and test results

@@ -13,6 +13,9 @@ opencv-python
 easyocr
 ultralytics
 
+# Step 6 – search by meaning (CLIP). The database itself is SQLite, built into Python.
+open_clip_torch
+
 # Tests
 pytest
 

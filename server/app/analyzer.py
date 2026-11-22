@@ -24,6 +24,7 @@ import cv2
 from . import config
 
 MODELS_DIR = config.BASE_DIR / "models"
+_IDLE = object()  # marker: the queue stayed empty
 
 
 def position(x_center):
@@ -190,9 +191,11 @@ def _drop_duplicate_texts(texts):
 class AnalysisWorker:
     """Background thread: analyses each saved frame and adds the results to its .json file."""
 
-    def __init__(self, frames_dir, analyzer=None):
+    def __init__(self, frames_dir, analyzer=None, on_analysed=None, idle_task=None):
         self.frames_dir = frames_dir
         self.analyzer = analyzer or Analyzer()
+        self.on_analysed = on_analysed  # called with (name, analysis, image) after each frame (Step 6: database)
+        self.idle_task = idle_task      # called when there is nothing to analyse (Step 6: missing embeddings)
         # Last in, first out: when frames are saved faster than they can be analysed
         # (a busy scene), the newest one, what is in front of the user NOW, goes first.
         # The backlog is analysed afterwards, when the scene calms down.
@@ -248,15 +251,23 @@ class AnalysisWorker:
         with self._lock:
             self._done += 1
             self._last = {"frame": name, **analysis}
+        if self.on_analysed:
+            self.on_analysed(name, analysis, image)
         return analysis
 
     def _run(self):
         while self._running:
-            name = self._queue.get()
+            try:
+                name = self._queue.get(timeout=5)
+            except queue.Empty:  # nothing to analyse for 5 s
+                name = _IDLE
             if name is None:
                 continue
             try:
-                self.process(name)
+                if name is not _IDLE:
+                    self.process(name)
+                elif self.idle_task:
+                    self.idle_task()
                 with self._lock:
                     self._error = None
             except Exception as exc:  # keep the thread alive; show the problem on the dashboard

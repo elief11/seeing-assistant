@@ -69,5 +69,13 @@ OCR_RETRY_BELOW = float(os.getenv("OCR_RETRY_BELOW", "0.7"))
 YOLO_MODEL = os.getenv("YOLO_MODEL", "yolo11n.pt")
 YOLO_MIN_CONFIDENCE = float(os.getenv("YOLO_MIN_CONFIDENCE", "0.35"))
 
+# --- Multimedia database (Step 6) ---------------------------------------------------
+DB_PATH = Path(os.getenv("DB_PATH", BASE_DIR / "server" / "data" / "media.db"))
+# Size in bytes of the MobileCLIP2-S0 weights file, to know when the download is complete.
+CLIP_WEIGHTS_SIZE = 299663092
+# A frame only counts as a "meaning" match above this cosine similarity (CLIP scores
+# for related image/text pairs are typically 0.2-0.35; unrelated ones are lower).
+MEANING_MIN_SIMILARITY = float(os.getenv("MEANING_MIN_SIMILARITY", "0.2"))
+
 # Languages the assistant must support (at least two).
 LANGUAGES = os.getenv("LANGUAGES", "en,fr,ar").split(",")

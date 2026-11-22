@@ -28,6 +28,10 @@
     .before-after { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
     .before-after figure { margin: 0; font-size: .85rem; text-align: center; }
     .before-after img { width: 100%; border-radius: 6px; background: #ddd; }
+    .search { display: flex; gap: 8px; flex-wrap: wrap; }
+    .search input { flex: 1 1 240px; font: inherit; padding: 6px 10px; border-radius: 6px; border: 1px solid #888; }
+    .search select { font: inherit; padding: 6px; border-radius: 6px; }
+    .match { display: inline-block; background: #e3f0ff; color: #0b4a8b; border-radius: 4px; padding: 0 4px; margin-right: 2px; }
     button { font: inherit; padding: 6px 14px; border-radius: 6px; border: 1px solid #888; background: #fff; cursor: pointer; }
   </style>
 </head>
@@ -49,11 +53,28 @@
         <dt>Languages</dt><dd id="langs">–</dd>
         <dt>Frames stored</dt><dd id="frames">–</dd>
         <dt>Text &amp; object recognition</dt><dd id="analysis">–</dd>
+        <dt>Database</dt><dd id="database">–</dd>
       </dl>
       <h2>Latest frame seen by Python</h2>
       <img id="snapshot" alt="Latest frame received by the server">
     </div>
   </div>
+  <div class="card" style="margin-top: 16px">
+    <h2>Search the multimedia database</h2>
+    <form id="searchForm" class="search">
+      <input id="q" type="search" placeholder="e.g. exit, chair, laptop, a person sitting…" aria-label="Search text">
+      <select id="minutes" aria-label="Time window">
+        <option value="">any time</option>
+        <option value="1">last minute</option>
+        <option value="5">last 5 minutes</option>
+        <option value="30">last 30 minutes</option>
+      </select>
+      <button type="submit">Search</button>
+    </form>
+    <p id="searchInfo" class="muted">Finds frames by the text read in them, the objects found, and their meaning.</p>
+    <div id="searchResults" class="gallery"></div>
+  </div>
+
   <div class="grid" style="margin-top: 16px">
     <div class="card">
       <h2>Saved frames (newest first)</h2>
@@ -94,6 +115,9 @@
           : "no video (phone not streaming)";
         showSelector(h.selector, h.cutoffs);
         showAnalysis(h.analysis);
+        const d = h.database;
+        set("database", `${d.frames} frames · ${d.texts} texts · ${d.objects} objects · ${d.embeddings} embeddings`
+          + (d.meaning_search ? " · meaning search ON" : " · meaning search waiting for the CLIP model"));
         document.getElementById("langs").textContent = h.languages.join(", ");
         document.getElementById("frames").textContent = h.frames_stored;
         if (s.connected) document.getElementById("snapshot").src = "/api/stream/snapshot.jpg?t=" + Date.now();
@@ -146,6 +170,25 @@
       return `<div>📝 ${words || '<span class="muted">no text</span>'}</div>
               <div>📦 ${things || '<span class="muted">no objects</span>'}</div>`;
     }
+
+    // ---- Search (text read, objects, meaning) ----
+    document.getElementById("searchForm").addEventListener("submit", async ev => {
+      ev.preventDefault();
+      const q = document.getElementById("q").value.trim();
+      if (!q) return;
+      const minutes = document.getElementById("minutes").value;
+      const url = `/api/search?q=${encodeURIComponent(q)}` + (minutes ? `&minutes=${minutes}` : "");
+      const r = await (await fetch(url)).json();
+      set("searchInfo", `${r.results.length} result(s) for "${q}"`
+        + (r.meaning_search ? "" : " · meaning search not available yet (CLIP model still downloading)"));
+      document.getElementById("searchResults").innerHTML = r.results.map(f => `
+        <figure>
+          <img src="${f.url}" alt="Search result" loading="lazy">
+          <figcaption>${new Date(f.time * 1000).toLocaleTimeString()} · score ${f.score}<br>
+            ${f.matched_by.map(m => `<span class="match">${m}${m === "meaning" ? " " + f.similarity : ""}</span>`).join("")}
+            ${describeAnalysis(f.analysis)}</figcaption>
+        </figure>`).join("");
+    });
 
     async function refreshGallery() {
       const frames = await (await fetch("/api/frames?limit=12")).json();

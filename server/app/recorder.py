@@ -25,11 +25,13 @@ CLEANUP_EVERY_SECONDS = 30
 
 
 class Recorder:
-    def __init__(self, stream, frames_dir, retention_minutes, process_fps, enhance=True, on_saved=None):
+    def __init__(self, stream, frames_dir, retention_minutes, process_fps, enhance=True, on_saved=None,
+                 on_deleted=None):
         self.stream = stream
         self.frames_dir = frames_dir
         self.enhance = enhance
         self.on_saved = on_saved      # called with the frame's name after saving (Step 5: OCR + objects)
+        self.on_deleted = on_deleted  # called with the frame's name after deleting it (Step 6: database)
         self.retention_seconds = retention_minutes * 60
         self.interval = 1.0 / process_fps
         self.selector = FrameSelector()
@@ -104,6 +106,8 @@ class Recorder:
             if taken_at < cutoff:
                 for path in self.frames_dir.glob(meta_path.stem + ".*"):  # .jpg, .orig.jpg, .json
                     path.unlink(missing_ok=True)
+                if self.on_deleted:
+                    self.on_deleted(meta_path.stem)
                 deleted += 1
         return deleted
 

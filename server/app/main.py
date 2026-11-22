@@ -3,6 +3,7 @@
 Run it from the `seeing-assistant` folder with HTTPS (needed for the phone camera):
     uvicorn server.app.main:app --host 0.0.0.0 --port 8000 --ssl-keyfile certs/key.pem --ssl-certfile certs/cert.pem
 """
+import json
 import socket
 import time
 from contextlib import asynccontextmanager
@@ -15,14 +16,46 @@ from fastapi.staticfiles import StaticFiles
 
 from . import config
 from .analyzer import AnalysisWorker
+from .database import MediaDB
+from .embedder import Embedder
 from .recorder import Recorder
+from .search import search
 from .stream import StreamReader
 
 STARTED_AT = time.time()
+db = MediaDB(config.DB_PATH)
+embedder = Embedder()
+
+
+# How a frame flows into the database (Step 6):
+#   recorder saves it      -> frame_saved     -> row in `frames`, queued for analysis
+#   analysis reads it      -> frame_analysed  -> rows in `texts`, `objects`, `embeddings`
+#   30-minute cleanup      -> db.delete_frame -> all its rows removed
+def frame_saved(name):
+    db.add_frame(name, json.loads((config.FRAMES_DIR / f"{name}.json").read_text()))
+    analysis.submit(name)
+
+
+def frame_analysed(name, result, image):
+    db.add_analysis(name, result)
+    if embedder.available():
+        db.add_embedding(name, embedder.MODEL, embedder.image(image))
+
+
+def embed_missing_frames():
+    """When idle: give an embedding to frames saved before the CLIP model was downloaded."""
+    if not embedder.available():
+        return
+    for name in db.frames_without_embedding(limit=5):
+        image = cv2.imread(str(config.FRAMES_DIR / f"{name}.jpg"))
+        if image is not None:
+            db.add_embedding(name, embedder.MODEL, embedder.image(image))
+
+
 stream = StreamReader(config.STREAM_URL)
-analysis = AnalysisWorker(config.FRAMES_DIR)
+analysis = AnalysisWorker(config.FRAMES_DIR, on_analysed=frame_analysed, idle_task=embed_missing_frames)
 recorder = Recorder(stream, config.FRAMES_DIR, config.FRAME_RETENTION_MINUTES, config.PROCESS_FPS,
-                    enhance=config.ENHANCE, on_saved=analysis.submit)
+                    enhance=config.ENHANCE, on_saved=frame_saved, on_deleted=db.delete_frame)
 
 
 def _wifi_ip():
@@ -37,6 +70,7 @@ def _wifi_ip():
 
 @asynccontextmanager
 async def lifespan(app):
+    db.sync_with_folder(config.FRAMES_DIR)  # frames saved before the database existed, or files deleted by hand
     stream.start()   # start reading the phone's video in the background
     recorder.start()  # start picking and saving the good frames
     analysis.start()  # start reading text and finding objects in saved frames
@@ -67,6 +101,7 @@ def health():
         "stream": stream.status(),
         "selector": recorder.status(),
         "analysis": analysis.status(),
+        "database": {**db.stats(), "meaning_search": embedder.available()},
         "cutoffs": {
             "brightness": [config.BRIGHTNESS_MIN, config.BRIGHTNESS_MAX],
             "sharpness": config.SHARPNESS_MIN,
@@ -90,9 +125,20 @@ def snapshot():
 
 
 @app.get("/api/frames")
-def recent_frames(limit: int = 12):
-    """The newest frames the selector saved, with their scores (for the dashboard timeline)."""
-    return recorder.recent(limit)
+def recent_frames(limit: int = 12, minutes: float | None = None, has_text: bool = False, label: str | None = None):
+    """The newest saved frames, from the database (search by time).
+
+    Examples: /api/frames?minutes=1&has_text=true   frames with text from the last minute
+              /api/frames?label=chair               the latest frames with a chair
+    """
+    since = time.time() - minutes * 60 if minutes else None
+    return db.recent(limit, since=since, has_text=has_text, label=label)
+
+
+@app.get("/api/search")
+def search_frames(q: str, minutes: float | None = None, limit: int = 10):
+    """Search by text read, object found and meaning, e.g. /api/search?q=pharmacy&minutes=5."""
+    return search(db, q, embedder=embedder, minutes=minutes, limit=limit)
 
 
 # --- WebRTC signaling -------------------------------------------------------------
