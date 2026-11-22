@@ -102,6 +102,10 @@ def gather_evidence(db, stream, question, embedder=None, now=None):
         items += [_saved_frame(f, now, "search: " + ", ".join(f["matched_by"])) for f in hits]
     recent = db.recent(limit=config.ASK_RECENT_FRAMES, since=now - config.ASK_RECENT_SECONDS)
     items += [_saved_frame(f, now, "recent") for f in recent]
+    if not items:
+        # Camera off and nothing in the last minute: use the last frames ever seen, with their
+        # age, so the answer can say "a few minutes ago I saw..." instead of "nothing seen".
+        items += [_saved_frame(f, now, "latest") for f in db.recent(limit=2)]
 
     chosen, seen = [], set()
     for item in items:
@@ -161,18 +165,44 @@ def _jpeg_base64(image):
 # --------------------------------------------------------------------------- the AI
 
 class GeminiClient:
-    """Calls Google's Gemini API over HTTPS (REST, with httpx: no extra library needed)."""
+    """Calls Google's Gemini API over HTTPS (REST, with httpx: no extra library needed).
+
+    Free-tier models are often overloaded (HTTP 503), out of quota (429) or retired (404):
+    on the first test day, three of five models failed. So the client tries a list of
+    models in order and uses the first one that answers.
+    """
 
     URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+    RETRY_STATUSES = {404, 429, 500, 503}   # retired, quota, server error, overloaded -> try the next model
 
-    def __init__(self, api_key=None, model=None):
+    def __init__(self, api_key=None, models=None):
         self.api_key = config.GEMINI_API_KEY if api_key is None else api_key
-        self.model = model or config.GEMINI_MODEL
+        self.models = models or config.GEMINI_MODELS
+        self.model = self.models[0]          # the last model that answered (shown on the dashboard)
 
     def available(self):
         return bool(self.api_key)
 
     def generate(self, system, parts):
+        deadline = time.time() + config.ASK_TIMEOUT_SECONDS
+        last_error = None
+        for model in self.models:
+            remaining = deadline - time.time()
+            if remaining < 3:
+                break
+            try:
+                reply = self._call(model, system, parts, timeout=min(remaining, config.ASK_MODEL_TIMEOUT_SECONDS))
+                self.model = model
+                return reply
+            except httpx.HTTPStatusError as exc:
+                if exc.response.status_code not in self.RETRY_STATUSES:
+                    raise                     # e.g. 400 bad request or 403 wrong key: trying others won't help
+                last_error = exc
+            except httpx.TimeoutException as exc:
+                last_error = exc
+        raise last_error or httpx.TimeoutException("No model answered in time")
+
+    def _call(self, model, system, parts, timeout):
         generation = {
             "temperature": 0.2,               # low: factual, repeatable answers
             "maxOutputTokens": 400,
@@ -181,12 +211,14 @@ class GeminiClient:
                                "properties": {"answer": {"type": "STRING"}, "confident": {"type": "BOOLEAN"}},
                                "required": ["answer", "confident"]},
         }
-        if self.model.startswith("gemini-2.5-flash"):
-            generation["thinkingConfig"] = {"thinkingBudget": 0}  # no "thinking" step: faster answers
+        if model.startswith("gemini-3"):
+            # Gemini 3 models "think" before answering by default; a short description doesn't
+            # need it. Measured: 138 thinking tokens -> 0 ("minimal" is refused by these models).
+            generation["thinkingConfig"] = {"thinkingLevel": "low"}
         body = {"system_instruction": {"parts": [{"text": system}]},
                 "contents": [{"role": "user", "parts": parts}],
                 "generationConfig": generation}
-        r = httpx.post(self.URL.format(model=self.model), json=body, timeout=config.ASK_TIMEOUT_SECONDS,
+        r = httpx.post(self.URL.format(model=model), json=body, timeout=timeout,
                        headers={"x-goog-api-key": self.api_key})
         r.raise_for_status()
         reply = json.loads(r.json()["candidates"][0]["content"]["parts"][0]["text"])

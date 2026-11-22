@@ -71,6 +71,13 @@ def test_old_live_frame_is_not_used(db):
     assert all(e["why"] != "live" for e in evidence)
 
 
+def test_camera_off_falls_back_to_the_last_frames_seen(db, monkeypatch):
+    monkeypatch.setattr(config, "ASK_RECENT_SECONDS", 5)   # both frames are older than this
+    evidence = gather_evidence(db, None, "what is in front of me?")
+    assert [e["name"] for e in evidence] == ["f-exit", "f-cafe"]
+    assert evidence[0]["label"] == "seen 20 seconds ago" and evidence[0]["why"] == "latest"
+
+
 def test_number_of_images_is_capped(db, monkeypatch):
     monkeypatch.setattr(config, "ASK_MAX_IMAGES", 1)
     assert len(gather_evidence(db, FakeStream(scene(2)), "café exit")) == 1
@@ -131,6 +138,35 @@ def test_nothing_seen_yet_means_not_sure(tmp_path, monkeypatch):
 def test_network_failure_gives_honest_answer(db):
     r = answer_question(db, "what did the sign say?", "ar", llm=FakeLLM(fail=True))
     assert r["answer"] == assistant.UNAVAILABLE["ar"] and not r["confident"] and r["error"]
+
+
+def fake_post(statuses):
+    """Replaces httpx.post: answers with the given HTTP statuses in turn, recording the models asked."""
+    asked = []
+
+    def post(url, json, timeout, headers):
+        asked.append(url.split("/models/")[1].split(":")[0])
+        status = statuses[len(asked) - 1]
+        body = {"candidates": [{"content": {"parts": [{"text": '{"answer": "A chair ahead.", "confident": true}'}]}}]}
+        return httpx.Response(status, json=body if status == 200 else {"error": {"message": "busy"}},
+                              request=httpx.Request("POST", url))
+    return post, asked
+
+
+def test_gemini_falls_back_to_next_model_when_overloaded(monkeypatch):
+    post, asked = fake_post([503, 429, 200])
+    monkeypatch.setattr(assistant.httpx, "post", post)
+    client = assistant.GeminiClient(api_key="test", models=["m1", "m2", "m3"])
+    assert client.generate("system", [{"text": "q"}])["answer"] == "A chair ahead."
+    assert asked == ["m1", "m2", "m3"] and client.model == "m3"
+
+
+def test_gemini_does_not_retry_a_wrong_key(monkeypatch):
+    post, asked = fake_post([403, 200])
+    monkeypatch.setattr(assistant.httpx, "post", post)
+    with pytest.raises(httpx.HTTPStatusError):
+        assistant.GeminiClient(api_key="bad", models=["m1", "m2"]).generate("system", [{"text": "q"}])
+    assert asked == ["m1"]
 
 
 def test_missing_api_key_is_reported(db):

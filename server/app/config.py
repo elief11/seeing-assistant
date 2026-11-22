@@ -80,12 +80,15 @@ MEANING_MIN_SIMILARITY = float(os.getenv("MEANING_MIN_SIMILARITY", "0.2"))
 # --- Question answering (Step 7) ----------------------------------------------------
 # Your key goes in the .env file only (never in the code, never in Git).
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
-GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+# Tried in this order; the next one is used if a model is overloaded, out of quota or retired.
+# (gemini-2.5-flash, the first choice, was already closed to new accounts on 2026-11-22.)
+GEMINI_MODELS = os.getenv("GEMINI_MODELS", "gemini-3.5-flash,gemini-3.8-flash,gemini-3.5-flash-lite").split(",")
+ASK_MODEL_TIMEOUT_SECONDS = float(os.getenv("ASK_MODEL_TIMEOUT_SECONDS", "25"))  # per model
 ASK_MAX_IMAGES = int(os.getenv("ASK_MAX_IMAGES", "4"))        # frames sent with a question
 ASK_IMAGE_SIZE = int(os.getenv("ASK_IMAGE_SIZE", "640"))      # longest side in pixels (upload size)
 ASK_RECENT_SECONDS = float(os.getenv("ASK_RECENT_SECONDS", "60"))  # "just passed" = the last minute
 ASK_RECENT_FRAMES = int(os.getenv("ASK_RECENT_FRAMES", "3"))
-ASK_TIMEOUT_SECONDS = float(os.getenv("ASK_TIMEOUT_SECONDS", "30"))
+ASK_TIMEOUT_SECONDS = float(os.getenv("ASK_TIMEOUT_SECONDS", "45"))  # whole question, all models together
 
 # Languages the assistant must support (at least two).
 LANGUAGES = os.getenv("LANGUAGES", "en,fr,ar").split(",")
